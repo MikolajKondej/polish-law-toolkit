@@ -30,6 +30,9 @@ refreshed daily by GitHub Actions. This repository, `polish-law-toolkit`, is the
 that produces them; bugs in the reading of a text belong here, and the texts and their
 refresh belong there.
 
+To let an AI assistant (Claude and other MCP clients) search and read those texts, use the MCP server
+[**polish-law-mcp**](https://github.com/MikolajKondej/polish-law-mcp).
+
 ## What it is for
 
 For people who want Polish law as data rather than as PDFs: researchers, developers,
