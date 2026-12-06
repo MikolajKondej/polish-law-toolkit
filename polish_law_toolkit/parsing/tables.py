@@ -755,7 +755,8 @@ def read_grid(parts: list[tuple[list, object]]) -> tuple[list[str], list[str]]:
             opens = _opens_row(band.frags) or (across and columns > 1)
             if k < skip:
                 units.append(_Unit())
-            elif (numbered and seen_row and band.frags and not opens
+            elif (numbered and seen_row and last_filled is not None
+                  and band.frags and not opens
                   and not _is_heading(units[last_filled].frags)):
                 # A band that does not begin with a number is the rest of the row before it: the
                 # one the page break cut, or one a rule is drawn through ("4)" under "3)").
@@ -764,6 +765,8 @@ def read_grid(parts: list[tuple[list, object]]) -> tuple[list[str], list[str]]:
                 continue
             else:
                 units.append(_Unit(list(band.frags)))
+                # An empty band the rules join across counts as `opens` but fills
+                # nothing, so `seen_row` alone does not mean there is a row to continue.
                 seen_row = seen_row or opens
             unit_of[(p, k)] = len(units) - 1
             if units[-1].frags:

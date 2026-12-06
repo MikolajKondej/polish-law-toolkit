@@ -389,3 +389,18 @@ def test_a_cell_with_a_span_is_a_td_with_its_rowspan_and_colspan_and_its_covered
 
     assert html == ('<table><tbody><tr><td rowspan="2">Grupa</td><td>a</td></tr>'
                     '<tr><td>b</td></tr></tbody></table>')
+
+
+def test_a_numbered_table_that_starts_with_an_empty_band_the_rules_join_across_is_read():
+    # DU/2010/1228: the first band of the annex has no text but its cells are joined all the
+    # way across, which made it "open a row" without filling one, so the first band without a
+    # number looked for a row to continue and found none (`TypeError` on `None`).
+    xs, ys = [50, 120, 300], [100, 120, 140, 160, 180, 200]
+    table = with_open(xs, ys, open_v=((1, 0),))
+    lines = [cell_line(125, (130, 200, "dalszy ciąg")),
+             cell_line(145, (55, 60, "1."), (130, 200, "alfa")),
+             cell_line(165, (55, 60, "2."), (130, 200, "beta")),
+             cell_line(185, (55, 60, "3."), (130, 200, "gamma"))]
+    rows, _ = read_grid([(lines, table)])
+
+    assert rows
