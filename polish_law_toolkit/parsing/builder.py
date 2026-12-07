@@ -401,6 +401,10 @@ class TreeBuilder:
         #: marker printed behind "[" or "<", closed by the line that ends in
         #: the matching "]" or ">".
         self._span = ""
+        #: The unit whose bracket opened `_span`, and the units outside it that
+        #: took the bracket over all the same - see `_open_span`.
+        self._span_opener: Unit | None = None
+        self._spanned: list[Unit] = []
         #: The text of the last line that said anything - what a lone marker
         #: on the next one is judged against (see `_wraps_a_reference`).
         self._last_text = ""
@@ -848,8 +852,9 @@ class TreeBuilder:
                 f"nagłówek art. {marker.raw} powtórzony bez nawiasu i noty: program otworzył drugi "
                 "artykuł o tym numerze (adres z „~2”); sprawdź w PDF-ie, czy to nowe brzmienie"))
         if marker.prefix:
-            self._span = BRACKET_STATUS[marker.prefix]
-        unit.bracket = self._span
+            self._open_span(marker.prefix, unit)
+        else:
+            self._inherit_span(unit)
         parent.children.append(unit)
         self.stack.append(unit)
         self._seen_unit = True
@@ -868,10 +873,24 @@ class TreeBuilder:
             page_to=line.page,
             content_level=0,
         )
+        self._inherit_span(unit)
         self.current.children.append(unit)
         self.stack.append(unit)
         self._seen_unit = True
         return unit
+
+    def _bracket_heading(self, unit: Unit, text: str) -> None:
+        """Open the span a bracket in front of a heading opens.
+
+        Kancelaria Sejmu brackets a whole chapter, not one provision: the VAT
+        act's chapter 11 is printed "< Rozdział 11" / "Skład VAT i procedura
+        składu VAT", with the ">" only at the end of art. 138za, its last
+        provision.  The bracket was kept on the heading's title and nowhere
+        else, so art. 138k-138za were filed as wording in force.  The heading
+        opens the span now, exactly as a bracketed marker does.
+        """
+        if text and text[0] in _LOSING_OR_GAINING_FORCE:
+            self._open_span(text[0], unit)
 
     # ------------------------------------------------------------------- feed
 
@@ -882,6 +901,39 @@ class TreeBuilder:
         self._close_span_at(line.text)
         if line.text.strip() and line.kind == "body":
             self._last_text = line.text.strip()
+
+    def _open_span(self, prefix: str, unit: Unit) -> None:
+        """Start the bracket span `unit` opens, mending one left unclosed.
+
+        Kancelaria Sejmu does not always print the closing bracket: the KPC of
+        2026 opens the new wording of art. 477¹⁴ § 4 with "<" and ends it on
+        "umarza postępowanie." with no ">" anywhere on the page.  The span then
+        ran to the end of the act, and 4112 of its units - art. 758 among
+        them - were filed as wording not yet in force.  A span never nests in
+        another, so a bracket opening while one is still open means the earlier
+        one was never closed.  Where it ended is not printed, so the guess is
+        the narrowest one: the provision that printed the bracket keeps it,
+        with everything inside it (the civil service act's `<Art. 28a.`, whose
+        ">" is missing too, keeps its ust. 1-3), and what came after it goes
+        back to the wording in force.
+        """
+        self._drop_unclosed_span()
+        self._span = BRACKET_STATUS[prefix]
+        self._span_opener = unit
+        self._spanned = []
+        unit.bracket = self._span
+
+    def _inherit_span(self, unit: Unit) -> None:
+        """Give `unit` the bracket of the span it opens in, if any."""
+        if self._span and not any(open_unit is self._span_opener for open_unit in self.stack):
+            self._spanned.append(unit)
+        unit.bracket = self._span
+
+    def _drop_unclosed_span(self) -> None:
+        """Take back the bracket a span still open lent past its opener."""
+        if self._span:
+            for unit in self._spanned:
+                unit.bracket = ""
 
     def _close_span_at(self, text: str) -> None:
         """End the bracket span the line just fed closes, if it does."""
@@ -1056,6 +1108,9 @@ class TreeBuilder:
                                   and self._awaiting_heading.unit_type == "book")
                 if not (number == "" and self._awaiting_heading is not None) and not names_the_book:
                     unit = self._open_heading(unit_type, number, line)
+                    # Read as the heading is stored: "Tytuł VI[1]" has a raised
+                    # index after its number, not a bracket in front of its title.
+                    self._bracket_heading(unit, prefix + superscript_indices(rest))
                     if rest:
                         unit.heading = prefix + superscript_indices(rest)
                         self._awaiting_heading = None
@@ -1082,6 +1137,8 @@ class TreeBuilder:
         if self._awaiting_heading is not None and (line.centered or line.bold):
             if not match_marker(text, allow_section=False, allow_letter=False):
                 head_unit = self._awaiting_heading
+                if not head_unit.heading and not self._heading_prefix:
+                    self._bracket_heading(head_unit, text)
                 head_unit.heading = (
                     f"{head_unit.heading} {text}".strip() if head_unit.heading
                     else self._heading_prefix + text
@@ -1525,6 +1582,9 @@ class TreeBuilder:
 
     def finish(self) -> Unit:
         self._resolve_pending(None)
+        # A span still open at the end of the act was never closed either - see
+        # `_open_span`.
+        self._drop_unclosed_span()
         while len(self.stack) > 1:
             self._finish(self.stack.pop())
         self._finish(self.root)
