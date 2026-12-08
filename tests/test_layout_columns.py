@@ -706,3 +706,24 @@ def test_the_tail_of_the_previous_act_in_the_other_column_is_set_aside():
     lines = [tail_left, title, art, tail_right]
     assert _mark_front_matter(lines) == 2
     assert [ln.kind for ln in lines] == ["front_matter", "body", "body", "front_matter"]
+
+
+def test_a_bracketed_chapter_heading_is_centred_when_wide_annex_tables_skew_the_documents_margin():
+    # Kodeks wyborczy: the annex tables put a recurring left edge at x0 = 51
+    # against a text margin of 71, so the document-wide measure called
+    # "<Rozdział 11b" / "Portal poparcia" (balanced within 25 of the page's own
+    # margins, 45 of the document's) flush text, and both lines were glued to the
+    # end of art. 103c § 2.
+    from polish_law_toolkit.pdf.classify import _mark_centered
+    from polish_law_toolkit.pdf.model import PdfLine
+
+    def line(page, x0, x1, text, top):
+        return PdfLine(page=page, top=top, x0=x0, x1=x1, size=12.0, bold=False, text=text)
+
+    text_page = [line(1, 71.0, 468.0, f"tekst {i}", 100 + 14 * i) for i in range(20)]
+    table_pages = [line(2, 51.0, 468.0, f"komórka {i}", 100 + 14 * i) for i in range(30)]
+    heading = line(1, 245.9, 318.3, "<Rozdział 11b", 400)
+    title = line(1, 242.0, 322.2, "Portal poparcia", 414)
+    _mark_centered(text_page + table_pages + [heading, title])
+    assert heading.centered and title.centered
+    assert not any(ln.centered for ln in text_page)
