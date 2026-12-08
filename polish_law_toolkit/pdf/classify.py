@@ -160,12 +160,28 @@ def _mark_centered(lines: list[PdfLine], gutters: dict[int, float] | None = None
             columns.setdefault((ln.page, ln.x0 >= gutter), []).append(ln)
     own = {key: _margins(col, floor=2) for key, col in columns.items()
            if len(col) >= _COLUMN_EVIDENCE}
+    # A page set in one column is measured against the document's margins, and
+    # those can be skewed by the pages that are not plain text: wide annex
+    # tables put a recurring left edge at x0 = 51 in the Kodeks wyborczy against
+    # a text margin of 71, so the bracketed "<Rozdział 11b" / "Portal poparcia"
+    # heading (balanced within 25 of the *page's* margins, 45 of the document's)
+    # was not centred, and read as the last words of art. 103c.  The page's own
+    # margins, where it has enough text to show them, are a second witness.
+    pages: dict[int, list[PdfLine]] = {}
+    for ln in body:
+        if (gutters or {}).get(ln.page) is None:
+            pages.setdefault(ln.page, []).append(ln)
+    page_own = {page: _margins(col, floor=2) for page, col in pages.items()
+                if len(col) >= _COLUMN_EVIDENCE}
     # The margins must balance *and* the line must start well past the deepest
     # indentation level - a short last line of a paragraph balances by accident.
     for ln in body:
         gutter = (gutters or {}).get(ln.page)
         lo, hi = own.get((ln.page, ln.x0 >= gutter), (left, right)) if gutter is not None else (left, right)
         ln.centered = ln.x0 > lo + 50 and abs((ln.x0 - lo) - (hi - ln.x1)) < 30
+        if not ln.centered and gutter is None and ln.page in page_own:
+            plo, phi = page_own[ln.page]
+            ln.centered = ln.x0 > plo + 50 and abs((ln.x0 - plo) - (phi - ln.x1)) < 30
 
 
 #: How many body lines a column of one page needs before its own margins are
