@@ -224,6 +224,19 @@ def test_small_type_that_only_looks_like_the_repealed_note_is_still_a_footnote()
     assert kind == "footnote"
 
 
+@pytest.mark.parametrize("text", [
+    "(zawierający art. 479[1]–479[27] – uchylony)",
+    "(zawierająca art. 695–715 – uchylona)",
+    "(Rozdział 2 – uchylony)",
+])
+def test_the_note_of_a_wholly_repealed_heading_that_ends_the_page_is_not_taken_for_a_footnote(text):
+    """The KPC prints it in 10 pt as the last line of pages 192 and 323; dropped as a
+    footnote, Rozdział 1 of Dział IVa and Księga trzecia read as plain empty headings."""
+    note = PdfLine(page=192, top=730.0, x0=71.0, x1=330.0, size=10.0, bold=False, text=text)
+    kind = _classify(note, body_size=12.0, page_width=595.0, page_height=841.9, footnote_floor=700.0)
+    assert kind == "body"
+
+
 # ---------------------------------------------------------- the footnote floor
 
 PAGE_HEIGHT = 841.9
@@ -782,3 +795,19 @@ def test_the_print_date_stamped_in_a_notes_first_row_does_not_split_the_note():
             for i, text in enumerate(["nowe brzmienie", "pkt 2 i cz.", "wspólnej w ust. 2"])]
     notes, _ = _collect_margin_notes([stamp, *rest])
     assert notes == ["Zmiana w ust. 1, nowe brzmienie pkt 2 i cz. wspólnej w ust. 2"]
+
+
+def test_two_footnote_marks_set_side_by_side_after_an_article_number_are_both_dropped():
+    """KPC art. 1 carries "²⁾ ³⁾" - two notes on one article, a space between
+    the marks.  The run "2) 3)" did not match the one-mark-after-another pattern,
+    so it stayed in the text and the builder read "2)" as point 2 of the article
+    and left "3)" in the sentence."""
+    chars = (
+        [char(c, 10 + 6 * i) for i, c in enumerate("Art. 1.")]
+        + [char(c, 56 + 3 * i, size=8.0, top=98.5) for i, c in enumerate("2) 3)")]
+        + [char(c, 75 + 6 * i) for i, c in enumerate(" Kodeks")]
+    )
+    text, refs, lead = run(chars)
+    assert text == "Art. 1. Kodeks"
+    assert refs == (2, 3)
+    assert lead is None

@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..pdf.layout import PdfDocument, PdfLine, join_wrapped
-from ..pdf.model import ANNEX_HEADING_X0
+from ..pdf.model import ANNEX_HEADING_X0, REPEALED_STRUCTURE_NOTE
 from ..corrections import (ANNEX_LINE, AS_HEADING, AS_TEXT, NO_ENUMERATION,
                            NO_HEADING_HERE, NOT_OPEN_HERE, OPENS_A_UNIT, READ, SKIP, SKIPPED_LINE,
                            UNREADABLE_MARKER, apply_wording)
@@ -1098,6 +1098,9 @@ class TreeBuilder:
             return self._forced_heading(role, line, text)
         if self._in_structural_quote:
             return False
+        repealed = REPEALED_STRUCTURE_NOTE.match(text.strip())
+        if repealed and self._take_repealed_structure(repealed, line, text):
+            return True
         if line.centered:
             head, prefix = _match_bracketed_heading(text)
             if head and not match_marker(text, allow_section=False, allow_letter=False):
@@ -1169,6 +1172,49 @@ class TreeBuilder:
             self._record("title_block")
             return True
         return False
+
+    def _take_repealed_structure(self, note: re.Match, line: PdfLine, text: str) -> bool:
+        """The line a wholly repealed heading prints: "(zawierający art. 417–424 –
+        uchylony)", or "(Rozdział 2 – uchylony)" for a sibling heading with
+        nothing else to say.
+
+        Where it stood decided what became of it, though it is the same line
+        every time: centred under its heading it became the heading's title
+        (Rozdział 1¹ of dział V), flush left it became the heading's *text*
+        (Dział VII, the four tytuły of księga trzecia of część czwarta), and
+        as the last line of a page it was taken for a footnote and lost
+        (Rozdział 1 of Dział IVa, Księga trzecia of część pierwsza).  It is
+        always the title of the heading above it, and that heading is repealed.
+        "(Rozdział 2 – uchylony)" is a heading of its own, with no title but
+        this line, so it opens the unit it names - nothing else in the print
+        says the chapter was there.
+        """
+        kind = note.group("kind")
+        if kind:
+            named = match_heading(f"{kind} {note.group('number')}")
+            if named is None:
+                return False
+            unit = self._open_heading(named[0], named[1], line)
+            unit.heading = superscript_indices(text.strip())
+            unit.status = "repealed"
+            unit.page_to = line.page
+            self._awaiting_heading = None
+            self._heading_prefix = ""
+            self._record("heading", unit, [unit])
+            return True
+        target = self._awaiting_heading or next(
+            (u for u in reversed(self.stack[1:])
+             if not u.is_basic and u.unit_type != "interlude" and not u.children), None)
+        if target is None:
+            return False
+        title = superscript_indices(text.strip())
+        target.heading = f"{target.heading} {title}".strip() if target.heading else title
+        target.status = "repealed"
+        target.page_to = line.page
+        self._awaiting_heading = None
+        self._heading_prefix = ""
+        self._record("heading_title", target)
+        return True
 
     def _forced_heading(self, fix: Any, line: PdfLine, text: str) -> bool:
         """Read this line as a heading because the operator says it is one.

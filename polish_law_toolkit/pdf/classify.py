@@ -12,7 +12,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from .model import ANNEX_HEADING_X0, PAGE_EDGE_MARGIN, PdfLine, SMALL_TYPE_STEP
+from .model import (ANNEX_HEADING_X0, PAGE_EDGE_MARGIN, PdfLine, REPEALED_STRUCTURE_NOTE,
+                    SMALL_TYPE_STEP)
 
 
 # --------------------------------------------------------------------------- #
@@ -99,6 +100,12 @@ def _classify(
     # read as an empty one, while Dział VIIA, the same note mid-page, kept it.  No
     # footnote consists of nothing but this word, whatever the page it ends.
     if _REPEALED_NOTE.match(line.text.strip()):
+        return "body"
+    # The same for the line a wholly repealed heading carries - "(zawierający
+    # art. 479¹–479²⁷ – uchylony)" - which the KPC (s. 192, 323) sets in 10 pt as
+    # the last line of a page: taken for a footnote and dropped, it left Rozdział 1
+    # of Dział IVa and Księga trzecia looking like ordinary empty headings.
+    if REPEALED_STRUCTURE_NOTE.match(line.text.strip()):
         return "body"
     # A footnote is set *below* the page's own text block.  Small type above
     # that line - a formula set in an 8.5pt face at body_size == 12 - is part
