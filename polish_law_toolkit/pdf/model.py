@@ -37,8 +37,17 @@ ANNEX_HEADING_X0 = 300.0
 
 # A superscript run that is a footnote reference: "3)" or, when several are set
 # side by side, "2)3)".
-FOOTNOTE_REF_RUN = re.compile(r"^(?:\d+\))+$")
+FOOTNOTE_REF_RUN = re.compile(r"^\d+\)(?:\s*\d+\))*$")
 FOOTNOTE_REF_ONE = re.compile(r"\d+(?=\))")
+
+# The line the Kancelaria Sejmu sets under a systematisation heading that has been
+# repealed as a whole: "(zawierający art. 417–424 – uchylony)" (KPC), or, for a
+# heading that has no title left to print, "(Rozdział 2 – uchylony)".  Group
+# "kind"/"number" are filled only by the second form.
+REPEALED_STRUCTURE_NOTE = re.compile(
+    r"^\(\s*(?:zawierając\w*\s+art\.[^()]*?[–—-]\s*(?:uchylon|skreślon)\w*"
+    r"|(?P<kind>Część|Księga|Tytuł|Dział|Rozdział|Oddział)\s+(?P<number>[^\s()]+)"
+    r"\s*[–—-]\s*(?:uchylon|skreślon)\w*)\s*\)\.?$", re.I)
 # Start of a footnote in the footnote block: "12)" followed by its text.
 FOOTNOTE_START = re.compile(r"^(\d{1,3})\)\s*(.*)$", re.S)
 

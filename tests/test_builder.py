@@ -1278,3 +1278,45 @@ def test_lines_with_a_dash_that_no_legend_introduced_stay_running_text():
     ])
     unit = find(root, "art. 5 ust. 1")
     assert "\n" not in unit.text and unit.blocks == []
+
+
+def test_the_note_of_a_wholly_repealed_heading_is_its_title_wherever_it_is_set():
+    """The KPC prints "(zawierający art. 417–424 – uchylony)" under a repealed
+    heading - centred, flush left, or alone on the bottom of a page.  It became
+    the title, the heading's text, or nothing; now it is always the title and the
+    heading is repealed.  "(Rozdział 2 – uchylony)" opens the chapter it names."""
+    root = build([
+        line(250, "TYTUŁ I", centered=True),
+        line(250, "Sąd", centered=True),
+        line(250, "DZIAŁ V", centered=True),
+        line(250, "Skarga", centered=True),
+        line(244, "Rozdział 1[1]", centered=True),
+        line(178, "(zawierający art. 392–393[20] – uchylony)", centered=True),
+        line(244, "Rozdział 2", centered=True),
+        line(200, "Zażalenie", centered=True),
+        line(97, "Art. 394. Zażalenie przysługuje."),
+        line(250, "DZIAŁ VII", centered=True),
+        line(71, "(zawierający art. 417–424 – uchylony)"),
+        line(250, "DZIAŁ VIII", centered=True),
+        line(250, "Skarga o stwierdzenie niezgodności", centered=True),
+        line(244, "Rozdział 1", centered=True),
+        line(71, "(zawierający art. 479[1]–479[27] – uchylony)"),
+        line(71, "(Rozdział 2 – uchylony)"),
+        line(244, "Rozdział 3", centered=True),
+        line(200, "Dalej", centered=True),
+        line(97, "Art. 479[28]. Tekst."),
+    ])
+    seen = [(u.unit_type, u.number, u.heading, u.status)
+            for u in root.walk() if u.unit_type in ("division", "chapter")]
+    assert seen == [
+        ("division", "V", "Skarga", "in_force"),
+        ("chapter", "1¹", "(zawierający art. 392–393²⁰ – uchylony)", "repealed"),
+        ("chapter", "2", "Zażalenie", "in_force"),
+        ("division", "VII", "(zawierający art. 417–424 – uchylony)", "repealed"),
+        ("division", "VIII", "Skarga o stwierdzenie niezgodności", "in_force"),
+        ("chapter", "1", "(zawierający art. 479¹–479²⁷ – uchylony)", "repealed"),
+        ("chapter", "2", "(Rozdział 2 – uchylony)", "repealed"),
+        ("chapter", "3", "Dalej", "in_force"),
+    ]
+    assert find(root, "art. 479²⁸") is not None
+    assert all(u.text is None for u in root.walk() if u.unit_type in ("division", "chapter"))
