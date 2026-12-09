@@ -15,9 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from polish_law_toolkit import __version__, publication
+from polish_law_toolkit import __version__, i18n, publication
 
 pytestmark = pytest.mark.core
+
+#: The two tests below build the published copy out of this tree; that needs the source
+#: tree, whose interface language is still Polish.  The copy itself is already English and
+#: has no `SHIPPED_LANGUAGE = "pl"` line for the build to replace, so there they cannot run.
+IS_THE_PUBLISHED_COPY = i18n.SHIPPED_LANGUAGE != "pl"
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,8 +55,8 @@ def test_the_licence_the_package_names_exists_and_is_the_apache_text():
     assert "Apache License" in text and "Version 2.0" in text
 
 
-@pytest.mark.skipif(shutil.which("git") is None or not (ROOT / ".git").exists(),
-                    reason="the tree is read from git, and this copy is not a checkout")
+@pytest.mark.skipif(shutil.which("git") is None or not (ROOT / ".git").exists() or IS_THE_PUBLISHED_COPY,
+                    reason="the tree is read from git, and this copy is not a checkout of the source tree")
 def test_the_copy_carries_the_licence_at_its_root_where_the_notice_points(tmp_path):
     publication.build(tmp_path / "copy", [], revision=None)
     assert "Apache License" in (tmp_path / "copy" / "LICENSE").read_text(encoding="utf-8")
@@ -70,11 +75,9 @@ def test_a_fresh_database_gets_the_public_modules_without_anybody_installing_the
         assert modules.has(name) and name in installed
 
 
-@pytest.mark.skipif(shutil.which("git") is None or not (ROOT / ".git").exists(),
-                    reason="the tree is read from git, and this copy is not a checkout")
+@pytest.mark.skipif(shutil.which("git") is None or not (ROOT / ".git").exists() or IS_THE_PUBLISHED_COPY,
+                    reason="the tree is read from git, and this copy is not a checkout of the source tree")
 def test_the_interface_is_polish_in_the_source_and_english_in_the_copy(tmp_path, monkeypatch):
-    from polish_law_toolkit import i18n
-
     monkeypatch.delenv("POLISH_LAW_TOOLKIT_LANGUAGE", raising=False)
     assert i18n.SHIPPED_LANGUAGE == "pl"
     publication.build(tmp_path / "copy", [], revision=None)
@@ -84,8 +87,6 @@ def test_the_interface_is_polish_in_the_source_and_english_in_the_copy(tmp_path,
 
 
 def test_the_environment_chooses_the_language_a_newcomer_gets(monkeypatch):
-    from polish_law_toolkit import i18n
-
     monkeypatch.setenv("POLISH_LAW_TOOLKIT_LANGUAGE", "en")
     assert i18n.choose(None) == "en" and i18n.choose("xx") == "en"
     assert i18n.choose("pl") == "pl"
