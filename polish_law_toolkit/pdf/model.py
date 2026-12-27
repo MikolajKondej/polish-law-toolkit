@@ -250,6 +250,10 @@ class Notice:
 class PdfDocument:
     page_count: int
     body_size: float
+    #: Set by a caller whose document quotes no other act (an agreement): an
+    #: opening „ the typesetting or a scan never closed then cannot turn the
+    #: article headings after it into words of a citation.
+    cites_nothing: bool = False
     #: How many lines of a notice precede the act.  Zero for a file that
     #: is the act alone, which is the usual case.
     front_matter: int = 0

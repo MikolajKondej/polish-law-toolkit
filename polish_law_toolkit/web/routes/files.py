@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from ...eli_client import EliClient, TextRendition, cached_under
 from ...ids import parse_act_id
 from ...visual.act import archived_pdf
-from ... import jobs, modules
+from ... import jobs
 from ..deps import Deps
 from ..navigation import act_or_404, nav, viewing
 from ..rendering import eksport

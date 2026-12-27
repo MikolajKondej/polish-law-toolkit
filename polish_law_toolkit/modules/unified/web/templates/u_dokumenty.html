@@ -18,6 +18,23 @@
   </form>
 </p>
 
+{% set pola = {'podatkowe': tr("Podatkowe"), 'karne': tr("Karne i wykroczenia"), 'cywilne': tr("Cywilne i rodzinne"), 'pracy': tr("Pracy i ubezpieczeń społecznych"), 'administracyjne': tr("Administracyjne i ustrojowe"), 'finansowe': tr("Finanse publiczne, banki, rynek kapitałowy"), 'gospodarcze': tr("Gospodarcze i handel"), 'nieruchomosci': tr("Nieruchomości, budownictwo, planowanie"), 'zdrowie': tr("Zdrowie i farmacja"), 'rolnictwo-srodowisko': tr("Rolnictwo i środowisko"), 'edukacja': tr("Edukacja, nauka, kultura"), 'transport': tr("Transport i łączność"), 'energia': tr("Energetyka, górnictwo, cyfryzacja"), 'obrona': tr("Obrona i bezpieczeństwo")} %}
+<details style="margin:.5rem 0">
+  <summary class="small">{{ tr("Dziedzina prawa") }}:
+    {% for key in pola_aktu %}<span class="badge">{{ pola[key] }}</span> {% else %}<span class="muted">{{ tr("żadna") }}</span>{% endfor %}
+    {% if dziedziny_reczne %}<span class="small muted">({{ tr("ustawiona ręcznie") }})</span>{% else %}<span class="small muted">({{ tr("z tytułu i słów kluczowych") }})</span>{% endif %}
+  </summary>
+  <form method="post" action="/ujednolicone/dziedziny" class="small">
+    <input type="hidden" name="eli" value="{{ r.eli }}">
+    <input type="hidden" name="wroc" value="{{ page }}/dokumenty">
+    {% for key, label in wszystkie_dziedziny %}
+    <label style="display:inline-block;margin-right:.8rem"><input type="checkbox" name="dziedzina" value="{{ key }}" {{ 'checked' if key in pola_aktu }}> {{ pola[key] }}</label>
+    {% endfor %}
+    <div><button class="ghost small" type="submit" name="akcja" value="zapisz">{{ tr("Zapisz dziedziny") }}</button>
+    {% if dziedziny_reczne %}<button class="ghost small" type="submit" name="akcja" value="automatycznie">{{ tr("Przywróć automatyczne") }}</button>{% endif %}</div>
+  </form>
+</details>
+
 {% if not (r.text_id or r.otwiera_zastepczo) %}
 <p class="panel" role="status">
 {{ tr("Ten akt nie ma jeszcze tekstu. Pobierz go poniżej.") }}

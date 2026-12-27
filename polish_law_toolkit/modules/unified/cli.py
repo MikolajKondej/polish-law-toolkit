@@ -10,13 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date
 
 from polish_law_toolkit.config import settings_from_args
 from polish_law_toolkit.db import Database
 from polish_law_toolkit.eli_client import EliClient
-from polish_law_toolkit import modules
-from polish_law_toolkit.graph import import_act
 from polish_law_toolkit.ids import parse_act_id
 from polish_law_toolkit.modules.unified import jobs
 from polish_law_toolkit.modules.unified.schedule import schedule_state

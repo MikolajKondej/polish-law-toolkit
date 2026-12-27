@@ -71,7 +71,7 @@ def test_the_pominiete_pdf_is_the_saved_file_with_boxes_and_is_built_once(settin
     monkeypatch.setattr(EliClient, "cached", lambda self, act, rendition: (PDF, Path("x.pdf")))
     put_line(settings)
     client = TestClient(create_app(settings))
-    import polish_law_toolkit.web.routes.review as review
+    import polish_law_toolkit.web.routes.skipped as review
     real = review.annotate_omitted
     monkeypatch.setattr(review, "annotate_omitted", lambda *a, **k: calls.append(1) or real(*a, **k))
     first = client.get(f"{BASE}/pominiete/pdf")

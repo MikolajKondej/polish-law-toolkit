@@ -21,7 +21,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from polish_law_toolkit.modules.unified import changes, jobs as unified_jobs
@@ -32,8 +32,8 @@ from polish_law_toolkit.web.navigation import nav, viewing
 from polish_law_toolkit.modules.unified.web.cards import _unified_state
 from polish_law_toolkit.modules.unified.web.ujednolicone import enrich_rows
 from polish_law_toolkit.modules.unified.web.view import asked_of_a_person, unified_area
-from polish_law_toolkit import modules
-from polish_law_toolkit.web.routes import act, corrections, files, imports, review, stan
+from polish_law_toolkit import legal_domain, modules
+from polish_law_toolkit.web.routes import act, corrections, files, imports, review, skipped, stan
 
 ACT = "/act/{publisher}/{year}/{position}"
 OWN = "/ujednolicone/{publisher}/{year}/{position}"
@@ -71,7 +71,7 @@ def act_fallback(path: str) -> str | None:
     return base + ELSEWHERE.get(suffix.rstrip("/"), "")
 
 #: The core's routers with pages about one text.
-_CORE = (act, review, corrections, files, imports, stan)
+_CORE = (act, skipped, review, corrections, files, imports, stan)
 
 
 def _shared(deps: Deps, target: APIRouter) -> None:
@@ -152,7 +152,10 @@ def router(deps: Deps) -> APIRouter:
             row = enriched[0]
             return templates.TemplateResponse(
                 request, "u_dokumenty.html",
-                {"r": row, "stan": _unified_state(row)})
+                {"r": row, "stan": _unified_state(row),
+                 "pola_aktu": legal_domain.fields_of_row(row),
+                 "dziedziny_reczne": row["fields_override"] is not None,
+                 "wszystkie_dziedziny": legal_domain.FIELDS})
 
     # ------------------------------------------------------------------ pages
 

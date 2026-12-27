@@ -23,8 +23,7 @@ from ... import jobs
 from ...plans import view
 from .. import estimate, waiting
 from ..deps import Deps
-from ..status import (
-    collapse_repeats, describe_run, flag_runs_without_a_process, fold_series, group_runs, page_status)
+from ..status import collapse_repeats, describe_run, fold_series, group_runs, page_status
 
 
 def router(deps: Deps) -> APIRouter:

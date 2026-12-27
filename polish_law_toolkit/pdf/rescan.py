@@ -68,6 +68,21 @@ DAMAGE_THRESHOLD = 0.008
 #: so cached readings are not inherited by a reader that would read otherwise.
 RESCAN_VERSION = "1"
 
+#: Tesseract's page segmentation mode for the rescan.  3 is what every reading so far used; the variable exists to
+#: measure another mode (4 read headings of old scans that 3 loses) without changing what anyone gets by default.
+PSM_VARIABLE = "POLISH_LAW_TOOLKIT_OCR_PSM"
+DEFAULT_PSM = 3
+
+
+def psm() -> int:
+    """The mode asked for in the environment; anything but 1-13 means the default."""
+    try:
+        value = int(os.environ.get(PSM_VARIABLE, DEFAULT_PSM))
+    except ValueError:
+        return DEFAULT_PSM
+    return value if 1 <= value <= 13 else DEFAULT_PSM
+
+
 #: Tesseract confidence under which a word that is nothing but punctuation is
 #: ink (a page edge, a fold, a halftone dot) and not text.
 MIN_PUNCTUATION_CONFIDENCE = 70
@@ -153,7 +168,7 @@ class Word:
 
 
 def read_words(png: bytes, single_thread: bool = False) -> list[Word]:
-    """Every word Tesseract finds on one page image (PNG bytes), psm 3.
+    """Every word Tesseract finds on one page image (PNG bytes), the mode `psm()` names (3 unless asked).
 
     `single_thread` pins Tesseract's OpenMP to one thread, for when several
     pages are read at once: four processes of four threads each are slower
@@ -163,7 +178,7 @@ def read_words(png: bytes, single_thread: bool = False) -> list[Word]:
     if single_thread:
         env["OMP_THREAD_LIMIT"] = "1"
     done = subprocess.run(
-        [ocr._binary() or "tesseract", "stdin", "stdout", "-l", "pol", "--psm", "3",
+        [ocr._binary() or "tesseract", "stdin", "stdout", "-l", "pol", "--psm", str(psm()),
          "-c", "preserve_interword_spaces=0", "tsv"],
         input=png, capture_output=True, timeout=ocr.TIMEOUT_S * 3, env=env)
     if done.returncode != 0:
@@ -566,7 +581,8 @@ def _cache_root() -> Path:
 
 def _cache_file(pdf_bytes: bytes) -> Path:
     digest = hashlib.sha256(pdf_bytes).hexdigest()
-    key = hashlib.sha256(f"{RESCAN_VERSION}/{DPI}/{ocr.engine()}".encode()).hexdigest()[:10]
+    key = hashlib.sha256(
+        (f"{RESCAN_VERSION}/{DPI}/{ocr.engine()}" + ("" if psm() == DEFAULT_PSM else f"/psm{psm()}")).encode()).hexdigest()[:10]
     return _cache_root() / f"{digest}-{key}.json"
 
 

@@ -20,11 +20,10 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -38,7 +37,7 @@ from ..ids import eli_citation
 from ..diffing import NEEDS_ATTENTION, NEIGHBOUR_KINDS, STRUCTURAL, direction_of
 from .. import i18n, jobs, modules
 from ..modules import state as module_state
-from . import machinery, person
+from . import gates
 from .gate import module_gate
 from .hook_slot import hook_slot
 from .komunikaty import komunikaty
@@ -400,50 +399,7 @@ def create_app(settings: Settings, host: str = "127.0.0.1",
                 return RedirectResponse(target + query, status_code=307)
         return await call_next(request)
 
-    @app.middleware("http")
-    async def refuse_cross_site_writes(request: Request, call_next):
-        """Refuse a form posted from another site to this one.
-
-        Every write here is a plain form POST, and the server listens on a
-        well-known local port: any page open in the same browser could post
-        `.../usun-dane` or `.../zatrzymaj` to it.  The browser says where the
-        request came from (`Origin`, or `Sec-Fetch-Site`), so a write whose
-        origin is not this very host is refused.  A request with neither header
-        (a script, the test client, `curl`) is not a browser being steered by a
-        page and passes as before.
-        """
-        if request.method not in ("GET", "HEAD", "OPTIONS"):
-            origin = request.headers.get("origin")
-            fetch_site = request.headers.get("sec-fetch-site")
-            foreign = fetch_site == "cross-site"
-            if origin and origin != "null":
-                foreign = foreign or urlsplit(origin).netloc != request.headers.get("host", "")
-            elif origin == "null":
-                foreign = True
-            if foreign:
-                return PlainTextResponse(
-                    "Odmowa: żądanie zapisu przyszło z innej strony niż ta aplikacja.",
-                    status_code=403)
-        return await call_next(request)
-
-    @app.middleware("http")
-    async def shut_machinery_to_strangers(request: Request, call_next):
-        """Where nobody is signed in and the server is open to the network, nobody here is a
-        person with a role, so the machinery stays shut (as `Deps.can_change` says).
-
-        `/ustawienia` itself holds the address of a service the program sends a secret to: a
-        stranger who could point it elsewhere would be handed the secret.  A module that brings
-        login (`Module.request_gates`) stands outside this and has already said, by
-        `person.LOGIN_ON` or `request.state.gated`, that the person is dealt with by its rules.
-        A request from inside this process (the exporter's test client) is not a stranger.
-        """
-        in_process = bool(request.client and request.client.host == "testclient")
-        if (not in_process and not deps.bound_to_loopback and not person.LOGIN_ON.get()
-                and not getattr(request.state, "gated", False)
-                and machinery.is_machinery(request.method, request.url.path)):
-            return PlainTextResponse("Bez logowania zmiany ustawień i uruchamianie pobierania są możliwe "
-                                     "tylko na komputerze z serwerem.", status_code=403)
-        return await call_next(request)
+    gates.install(app, bound_to_loopback=deps.bound_to_loopback)
 
     # Declared last, so outermost: the modules that stand in front of the whole application
     # (login, if one is installed), before anything else - not even the strip's queries - runs.

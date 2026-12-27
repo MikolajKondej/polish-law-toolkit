@@ -7,7 +7,7 @@ made the same way.
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable
 
 from polish_law_toolkit.db._row import Row
 from polish_law_toolkit.db.conn import Conn

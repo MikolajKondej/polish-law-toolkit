@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from polish_law_toolkit.stages import DONE, ERROR, NA, TODO, Stage
+from polish_law_toolkit.stages import DONE, ERROR, TODO, Stage
 
 
 def ids(db) -> list:

@@ -636,6 +636,21 @@ def _body_size(collected: _Collected) -> float:
     return max(size_weight, key=lambda s: (size_weight[s], s)) if size_weight else 12.0
 
 
+def _margin_is_inside_a_column(margin_x: float, collected: _Collected,
+                               gutters: dict[int, float]) -> bool:
+    """Whether a margin column found at `margin_x` is really a stretch of a text column.
+
+    Every page of the file has a corridor between two columns of body text, and the
+    "margin" lies less than three quarters of the way across the page, which
+    is where the right-hand column's own text stands.  A consolidated text has notes
+    at the very edge (x0 about 0.84 of the width) and no corridor on most pages.
+    """
+    pages = {page_no for page_no, _g, _w, _h in collected}
+    if not pages or len(gutters) < len(pages):
+        return False
+    return margin_x < collected[0][2] * 0.72
+
+
 def _render_lines(collected: _Collected, body_size: float
                   ) -> tuple[list[tuple[PdfLine, float, float]], dict[int, float],
                              dict[int, float]]:
@@ -646,6 +661,14 @@ def _render_lines(collected: _Collected, body_size: float
                                   [page_no for page_no, _, _, _ in collected],
                                   [height for _, _, _, height in collected])
     gutters = find_text_columns(collected, collected[0][2])
+    if margin_x is not None and _margin_is_inside_a_column(margin_x, collected, gutters):
+        # The 1991 PIT act (DU/1991/350) is set in two columns on sixteen of sixteen pages, and
+        # a run of short lines beyond x = 429 of 654 - the hyphenated ends of the right
+        # column - was taken for a margin column, which wiped the gutters: every row joined
+        # a sentence of the left column to one of the right, and 134 of the act's 831 units
+        # survived.  A margin column of the Kancelaria stands beyond the text, at the right
+        # edge of the page; this one stands in the middle of the right-hand column.
+        margin_x = None
     if margin_x is not None:
         # A text with a margin column is a consolidated text of the Kancelaria, set in one
         # column; the two-column printings the gutter is for have no such column.  What it

@@ -13,7 +13,7 @@ resulting table so that stops being something to take on trust.
 from __future__ import annotations
 
 from . import (act, api, automaty, corrections, files, harmonogram, home, imports, journal_panel, modules_panel,
-               queue_panel, review, stan, zadania)
+               queue_panel, review, skipped, stan, zadania)
 
 #: The core's routers, with the place each takes in the order of mounting.
 #: Roughly outside-in: the front page, then the machinery behind it, then one
@@ -34,6 +34,7 @@ ROUTERS = (
     (60, imports),
     (70, act),
     (90, stan),
+    (119, skipped),
     (120, review),
     (140, corrections),
     (160, files),

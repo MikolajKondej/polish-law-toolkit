@@ -29,10 +29,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace as dataclass_replace
 from typing import Any
 
 from ..pdf.layout import PdfDocument, PdfLine, join_wrapped
+from ..pdf.notes import SOFT_HYPHEN, join_line
 from ..pdf.model import ANNEX_HEADING_X0, REPEALED_STRUCTURE_NOTE
 from ..corrections import (ANNEX_LINE, AS_HEADING, AS_TEXT, NO_ENUMERATION,
                            NO_HEADING_HERE, NOT_OPEN_HERE, OPENS_A_UNIT, READ, SKIP, SKIPPED_LINE,
@@ -158,7 +159,7 @@ LEGEND_HANG = 5.0
 #: is the only way the parser can know: a PDF carries no status of its own, and
 #: an act that prints "(uchylony)" is saying exactly that.  "(utracił moc)" says
 #: it too: a provision a judgment of the Constitutional Tribunal struck down (k.c.
-#: art. 418) is no longer in force, only not by an amending act.  `(pominięty)` is
+#: art. 418) is no longer in force, only not by a later act.  `(pominięty)` is
 #: deliberately not here - a provision omitted from this consolidated text has
 #: not been repealed, it is simply not reprinted.
 REPEALED_RE = re.compile(r"^\(\s*(?:(?:uchylon|skreślon)\w*|utraci\w*\s+moc)\s*\)", re.I)
@@ -218,6 +219,9 @@ _ENDS_ON_A_REFERENCE_PHRASE = re.compile(
 #: preposition still wanting its object - "…osób prawnych oraz".
 _STOPS_MID_SENTENCE = re.compile(
     r"\b(?:oraz|lub|albo|ani|czy|bądź|i|w|z|na|do|o|od|dla|przez|przy|po)\s*$", re.I)
+
+#: A line whose sentence is over, or paused at a mark a część wspólna may follow.
+_ENDS_A_PHRASE = re.compile(r"[.;:,)\u201d\"]\s*$")
 
 #: A line that stops right after naming - or just short of naming - a provision.
 _ENDS_ON_A_CITATION = re.compile(
@@ -286,6 +290,25 @@ def _match_bracketed_heading(text: str) -> tuple[tuple[str, str, str] | None, st
     return (head, text[0]) if head is not None else (None, "")
 
 
+def _join_kept_lines(texts: list[str], vocabulary: dict[str, int] | None) -> str:
+    """Lines whose breaks stay, except where a word or a compound was broken across two of them.
+
+    A line ending in a hyphen is not a line of its own: kept apart, "po-" and "datkowy" were two strings no search
+    finds.  `join_line` decides, as for rewrapped text, whether the hyphen belongs to the word.
+    """
+    text = ""
+    for part in (t.strip() for t in texts):
+        if not part:
+            continue
+        if not text:
+            text = part
+        elif text.endswith(("-", SOFT_HYPHEN)) and not text.endswith(" -"):
+            text = join_line(text, part, vocabulary)
+        else:
+            text = f"{text}\n{part}"
+    return text.replace(SOFT_HYPHEN, "")
+
+
 def _join_lines(parts: list[tuple[str, bool]], vocabulary: dict[str, int] | None) -> str:
     """Join a unit's accumulated lines, keeping a quoted span's line breaks.
 
@@ -302,16 +325,26 @@ def _join_lines(parts: list[tuple[str, bool]], vocabulary: dict[str, int] | None
         else:
             groups.append((verbatim, [text]))
     rendered = [
-        "\n".join(t.strip() for t in texts if t.strip()) if verbatim
+        _join_kept_lines(texts, vocabulary) if verbatim
         else join_wrapped(texts, vocabulary)
         for verbatim, texts in groups
     ]
-    return " ".join(r for r in rendered if r)
+    # A word can be broken where the quoted span begins or ends: the two groups
+    # meet at that hyphen, and a space there left it inside the word.
+    text = ""
+    for piece in rendered:
+        if piece:
+            text = join_line(text, piece, vocabulary) if text else piece
+    return text
 
 
 class TreeBuilder:
     def __init__(self, ladder: list[float], vocabulary: dict[str, int] | None = None,
-                 outdented: bool = False, fixes: Any = None):
+                 outdented: bool = False, fixes: Any = None,
+                 footnote_texts: dict[int, str] | None = None):
+        #: The words of each footnote by its number - only read to tell a wording that
+        #: "obowiązuje do wejścia w życie zmiany" from a plain repeat (see `_follows`).
+        self.footnote_texts = footnote_texts or {}
         self.ladder = _Ladder(ladder, round_up=outdented)
         self.vocabulary = vocabulary
         #: What a person corrected about this file, already resolved onto line
@@ -371,6 +404,8 @@ class TreeBuilder:
         #: inside such a quotation must not be read as opening a unit of this
         #: act (see `_open` and the heading branches of `feed`).
         self._in_structural_quote = False
+        #: See `PdfDocument.cites_nothing`; `_feed_body` sets it.
+        self.cites_nothing = False
         #: Whether the line just fed broke a word across the line ending.
         self._word_carries = False
         self._seen_unit = False
@@ -396,6 +431,12 @@ class TreeBuilder:
         #: Set when the article being opened repeats the number of the one before it
         #: (K6.3a); read once, in `_open`, to write the note on the line.
         self._repeated_header = False
+        #: Whether the first line of each unit opened so far was set in bold,
+        #: by `id(unit)`: the one sign that tells a wording not yet in force from
+        #: the wording it replaces in a text that prints no "< >" - see
+        #: `_second_wording_in_bold`.
+        self._opened_in_bold: dict[int, bool] = {}
+        self._second_wording_of: Unit | None = None
         #: The bracket a printed span of provisions is inside right now -
         #: "traci_moc" or "wejdzie_w_zycie", empty outside one.  Opened by a
         #: marker printed behind "[" or "<", closed by the line that ends in
@@ -486,7 +527,9 @@ class TreeBuilder:
     def _append_text(self, unit: Unit, line: PdfLine, text: str) -> None:
         if not text:
             return
-        verbatim, self._quote_balance = quote_span_step(self._quote_balance, text)
+        # A document that quotes no act keeps no quoted span's line breaks either.
+        verbatim, self._quote_balance = ((False, 0) if self.cites_nothing
+                                         else quote_span_step(self._quote_balance, text))
         target = unit._outro_lines if unit.children else unit._intro_lines
         target.append((text, verbatim))
         self._note_legend(unit, line, text)
@@ -661,8 +704,37 @@ class TreeBuilder:
             return False
         return unit_type not in ("tiret", "double_tiret")
 
+    @staticmethod
+    def _letter_l_read_as_one(parent: Unit, unit_type: str, marker: Marker) -> Marker:
+        """Read `3l` for a marker the text layer gives as `31` right after `3k`.
+
+        In the Sejm's typeface a lower-case l is drawn like the digit 1, and the
+        PDF's text layer carries the digit (CIT art. 12, DU/2016/1888: `3k.`
+        followed by `31.`, then `3m.`).  A number that sorts *after* `3k` as a
+        plain integer, `31`, is then accepted as the next ustęp - and every
+        later one (`3m`, `4`, ... `12`) is numbered below it, so they are all
+        swallowed into its text and the article loses its ustępy 4-12.  The
+        guard that would normally refuse a number out of order cannot help here,
+        because `31` is in order.  What gives the l away is the neighbour:
+        the previous sibling is the same digits and the letter k, and `l` is
+        the letter that follows it.  Only that exact step is rewritten, so a
+        genuine `31` after `3k` (which no act prints) is the one case lost.
+        """
+        if marker.numbers or not marker.raw.endswith("1") or len(marker.raw) < 2:
+            return marker
+        stem = marker.raw[:-1]
+        if not stem.isdigit():
+            return marker
+        last = _last_item(parent)
+        if last is None or last.unit_type != unit_type:
+            return marker
+        if (last.number_raw or last.number or "") != stem + "k":
+            return marker
+        fixed = stem + "l"
+        return dataclass_replace(marker, number=fixed, raw=fixed)
+
     def _may_open(self, parent: Unit, unit_type: str, number_raw: str,
-                  prefix: str = "") -> bool:
+                  prefix: str = "", bold: bool = False) -> bool:
         """Containment, homogeneity and monotonic-numbering guards."""
         if parent.unit_type in ALLOWED_CHILD and unit_type not in ALLOWED_CHILD[parent.unit_type]:
             # A "gdzie:" formula glossary is drafting's one deliberate exception to
@@ -692,6 +764,22 @@ class TreeBuilder:
                 and number_raw == (last.number_raw or last.number or "")
                 and ((last.text or "").strip() or (last.intro_text or "").strip()
                      or any(c.number == "1" for c in last.children))):
+            # When the first of the two carries a footnote saying that wording holds only
+            # "do wejścia w życie zmiany", the text itself says which is which: the first
+            # is the wording in force, the second the one to come - the pair the printed
+            # brackets would have marked.  Without that note it stays a repeat for a person.
+            # The note stands on the header line, which belongs to the article only when
+            # the header carries no "1." - VAT art. 106g opens "Art. 106g. 1. …", so the
+            # mark lands on its ust. 1 and the first-child chain has to be read as well.
+            heads, unit = [], last
+            while unit is not None:
+                heads.append(unit)
+                unit = unit.children[0] if unit.children else None
+            if (not last.bracket and any(
+                    "do wejścia w życie zmiany" in self.footnote_texts.get(ref, "")
+                    for head in heads for ref in head.footnote_refs)):
+                self._second_wording_of = last
+                return True
             self._repeated_header = True
             return True
         # Kancelaria Sejmu prints a provision about to change twice: the wording
@@ -699,6 +787,17 @@ class TreeBuilder:
         # number.  That is not a number going backwards but the second wording of
         # one provision, so it opens a sibling.  Only for that printed pair: a
         # number repeated with no old wording before it is still turned down.
+        # The same pair in a text that prints no brackets at all: the wording in
+        # force in plain type with a footnote saying it holds "do wejścia w życie
+        # zmiany", and the one to come set in bold under the same number
+        # (Ordynacja art. 153 § 1 in the text of 2021-07-21).  Left alone, the
+        # second marker was refused as a number going backwards and its words
+        # ran on inside the first wording - two wordings in one provision.
+        if (bold and not prefix and unit_type != "article" and not last.bracket
+                and number_raw == (last.number_raw or last.number or "")
+                and id(last) in self._opened_in_bold and not self._opened_in_bold[id(last)]):
+            self._second_wording_of = last
+            return True
         if prefix == "<" and last.bracket in ("traci_moc", "wejdzie_w_zycie"):
             # The old wording may be a run - "[3) … 4) …]" - and the new one
             # then starts again at the first of them, not at the last.  And more
@@ -812,7 +911,9 @@ class TreeBuilder:
         if first and self._dash_inside_sentence(parent, unit_type, line):
             return None
 
-        if not self._may_open(parent, unit_type, marker.raw, marker.prefix):
+        marker = self._letter_l_read_as_one(parent, unit_type, marker)
+        self._second_wording_of = None
+        if not self._may_open(parent, unit_type, marker.raw, marker.prefix, line.bold):
             if parent.unit_type in ALLOWED_CHILD and unit_type not in ALLOWED_CHILD[parent.unit_type]:
                 self._swallow_reason = (f"{unit_type} nie może być dzieckiem przepisu rodzaju "
                                         f"{parent.unit_type} (zawieranie)")
@@ -855,6 +956,11 @@ class TreeBuilder:
             self._open_span(marker.prefix, unit)
         else:
             self._inherit_span(unit)
+        self._opened_in_bold[id(unit)] = bool(line.bold)
+        if self._second_wording_of is not None:
+            self._second_wording_of.bracket = "traci_moc"
+            unit.bracket = "wejdzie_w_zycie"
+            self._second_wording_of = None
         parent.children.append(unit)
         self.stack.append(unit)
         self._seen_unit = True
@@ -1072,6 +1178,8 @@ class TreeBuilder:
         on the page is what tells an article header of this act from one it
         quotes - see `markers.OwnArticleColumn`.  Everything geometric stays
         in the rule; this only hands it over."""
+        if self.cites_nothing:
+            return
         self._citation.step(text, page=line.page, x0=line.x0,
                             centered=line.centered)
         self._in_structural_quote = self._citation.opened_before
@@ -1370,6 +1478,13 @@ class TreeBuilder:
         if item.unit_type not in ("tiret", "double_tiret") or not text[:1].islower():
             self._rescued = None
             return False
+        # Set deeper than the tiret's own dash, after a line that had not ended
+        # its sentence, it is the hanging indent of that tiret - a część wspólna
+        # is never set deeper than the item above it (PIT art. 30f ust. 3 pkt 3
+        # lit. b, the last tiret: "… w związku" / "z tymi transakcjami …").
+        if (not self._pending and self._item_marker_column is not None
+                and line.x0 > self._item_marker_column + 3 and self._last_text and not _ENDS_A_PHRASE.search(self._last_text)):
+            return True
         if self._rescued is not None and self._rescued[0] is item:
             if abs(line.x0 - self._rescued[1]) > 2:
                 self._rescued = None
@@ -1943,7 +2058,9 @@ def _feed_body(doc: PdfDocument, fixes: Any) -> TreeBuilder:
         columns = marker_columns(doc.body_lines)
         if len(columns) >= 2:
             ladder = columns
-    builder = TreeBuilder(ladder, doc.vocabulary, outdented=outdented, fixes=fixes)
+    builder = TreeBuilder(ladder, doc.vocabulary, outdented=outdented, fixes=fixes,
+                          footnote_texts={f.number: f.text for f in doc.footnotes})
+    builder.cites_nothing = getattr(doc, "cites_nothing", False)
     # Indices are into `doc.lines`, so every assignment points at a real line of
     # the PDF and the passes that follow can be merged into one ordered record.
     #

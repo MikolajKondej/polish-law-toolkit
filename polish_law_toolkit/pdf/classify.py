@@ -225,6 +225,10 @@ ANNEX_HEADING = re.compile(
     r"^[\[<]?\s*Załącznik(?:i)?(?:\s+nr\s+\S+)?\s+do\s+\S+", re.I)
 
 
+#: `Załącznik nr 10` and nothing more: the heading of a numbered annex of an act.
+NUMBERED_ANNEX_HEADING = re.compile(r"^\s*Załącznik\s+nr\s+\d+[a-z]?\s*(?:\(uchylony\))?\s*$", re.I)
+
+
 #: The caption a regulation prints over all its annexes at once -
 #: `Załączniki do rozporządzenia Ministra Zdrowia` and, on the next line, `z
 #: dnia 24 kwietnia 2017 r. (poz. 979)`.  Set flush to the margin it never
@@ -235,6 +239,14 @@ ANNEX_HEADING = re.compile(
 #: as body text and never found.  The date line under it is what tells the
 #: caption from a sentence of the act that happens to open on the word.
 ANNEXES_CAPTION = re.compile(r"^\s*Załączniki\s+do\s+\S+", re.I)
+
+
+#: `Załącznik do obwieszcz…` (the Marshal's notice) - the heading the Kancelaria
+#: Sejmu sets over the act itself in the consolidated texts of 2005 and the
+#: years around it: the notice is the cover, and the text of the act is
+#: its "annex".  Taken for the start of the annex zone it sent the whole act
+#: (141 pages of the Ordynacja of 2005-01-04) into annexes and left no body.
+NOTICE_COVER = re.compile(r"^[\[<]?\s*Załącznik\s+do\s+obwieszcz\w*", re.I)
 
 
 def _is_annexes_caption(lines: list[PdfLine], i: int) -> bool:
@@ -252,7 +264,7 @@ def _mark_annex_zone(lines: list[PdfLine], page_count: int) -> None:
         # heading of a real annex is classified as margin or footnote text.
         if ln.kind in ("header", "footer", "front_matter"):
             continue
-        if not ANNEX_OPENER.match(ln.text):
+        if not ANNEX_OPENER.match(ln.text) or NOTICE_COVER.match(ln.text):
             continue
         if ln.page < page_count * 0.4 and not (
                 ln.x0 > ANNEX_HEADING_X0 and ANNEX_HEADING.match(ln.text)
@@ -270,8 +282,14 @@ def _mark_annex_zone(lines: list[PdfLine], page_count: int) -> None:
         # The Kancelaria's notes of a change stand in an annex too, in the margin
         # column, in the size of the table - which is all that marks them there, and
         # the table's own cells do not start in that column.
-        if ln.staggered_note or ln.at_margin_column or (
-                ln.kind == "margin" and _NOTE_LINE.match(ln.text.strip())):
+        # An annex's own heading is set in that column too - "Załącznik nr 10" of the
+        # VAT act, bold at the right edge, 484 pt where the page's notes stand - and
+        # taking it for a note dropped the annex: the text of 2023-07-07 read without
+        # zał. 10, 12 and 15, each of which follows a repealed annex whose heading
+        # is a pixel to the left.  A note of a change never opens with this word.
+        heading = NUMBERED_ANNEX_HEADING.match(ln.text) and (ln.bold or ln.x0 > ANNEX_HEADING_X0)
+        if not heading and (ln.staggered_note or ln.at_margin_column or (
+                ln.kind == "margin" and _NOTE_LINE.match(ln.text.strip()))):
             ln.kind = "margin"
             ln.set_aside_by = "margin_column"
         else:

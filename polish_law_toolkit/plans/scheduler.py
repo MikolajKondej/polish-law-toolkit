@@ -27,7 +27,6 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .. import modules
 from ..config import Settings
 from ..db import Database
 from . import cron, spec

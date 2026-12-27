@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from polish_law_toolkit.db import Database
-from polish_law_toolkit.plans import helpers, spec
+from polish_law_toolkit.plans import spec
 
 from . import jobs, schedule
 

@@ -10,13 +10,15 @@ names neither of them and is whole with any.
 from polish_law_toolkit.modules import Module
 
 MODULE = Module(
-    machinery=("^/pobieranie/(?:zapisz|pauza|wznow|uruchom)$",),
+    machinery=("^/pobieranie/(?:zapisz|pauza|wznow|uruchom|ulubione|wykaz)$",),
     name="harvest",
     legacy_stamp="",
     label="Pobieranie masowe",
     description=("Katalog aktów z wykazów źródła, trwała kolejka pobierania i "
                  "sprawdzania, budżet żądań, przerwa po odmowie źródła, wstrzymywanie."),
     base=True,
+    enhances=("api",),
+    contributes=(("api.services", "polish_law_toolkit.modules.harvest.service:services"),),
     schedules_fetching=True,
     tables=("harvest_catalog", "harvest_queue", "harvest_usage", "harvest_state"),
     db_mixins=("polish_law_toolkit.modules.harvest.db:HarvestQueries",),

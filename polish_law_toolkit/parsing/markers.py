@@ -120,7 +120,10 @@ _LET = rf"{_SUFFIX}(?:{_INDEX})?"
 # Case matters.  An article *header* is always written "Art."; a cross-reference
 # inside running text is written "art.", and a line wrapping onto one would
 # otherwise open a phantom article ("... o którym mowa w \n art. 124 ust. 1").
-ARTICLE_RE = re.compile(rf"^Art\.\s*(?P<num>{_NUM}(?:\s*[–—-]\s*{_NUM})?)\s*\.\s*")
+#: The stop after `Art` is printed as missing now and then (`Art 226b. 1.`, DU/2023/347, copied into
+#: the consolidated text of the KAS act), which glued the article to the one above; a space and a number
+#: with its own stop is still nothing a sentence opens a line with.
+ARTICLE_RE = re.compile(rf"^Art(?:\.\s*|\s+(?=\d+[a-z]*\.))(?P<num>{_NUM}(?:\s*[–—-]\s*{_NUM})?)\s*\.\s*")
 PARAGRAPH_RE = re.compile(rf"^§\s*(?P<num>{_NUM})\s*\.\s*")
 # An ustęp marker is a bare number, so it needs a guard against matching an
 # amount ("1.000.000 zł"): what follows the dot has to be a space or - because

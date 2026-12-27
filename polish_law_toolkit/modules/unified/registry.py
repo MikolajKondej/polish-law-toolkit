@@ -16,8 +16,6 @@ checks, and a publication rebuilt from a text already on file
 
 from __future__ import annotations
 
-import os
-import uuid
 from datetime import datetime, timedelta
 from dataclasses import dataclass
 from pathlib import Path

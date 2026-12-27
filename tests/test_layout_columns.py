@@ -356,7 +356,9 @@ def test_a_page_whose_own_search_fails_gets_the_median_of_the_others():
     # Barely moves page to page on a real file (314-352); nowhere near the
     # columns' own x - if this drifted there, the fallback would be splitting
     # the wrong place rather than not splitting at all.
-    assert 350.0 <= found[5] <= 470.0
+    # The gutter stands just inside the corridor's left edge (see `_corridor`), between
+    # the end of the left column's text and the right column's own x.
+    assert 230.0 <= found[5] <= 410.0
 
 
 def test_a_single_column_document_gets_no_split_at_all():
@@ -727,3 +729,68 @@ def test_a_bracketed_chapter_heading_is_centred_when_wide_annex_tables_skew_the_
     _mark_centered(text_page + table_pages + [heading, title])
     assert heading.centered and title.centered
     assert not any(ln.centered for ln in text_page)
+
+
+def _page_of_rows(page, tops, left, right, gap):
+    """A page's rows: text from `left` to `right`, with a white gap in the middle when `gap`."""
+    groups = []
+    for top in tops:
+        row = [{"text": "x", "x0": left, "x1": 280.0 if gap else right, "top": top, "size": 10.0}]
+        if gap:
+            row.append({"text": "y", "x0": 320.0, "x1": right, "top": top, "size": 10.0})
+        groups.append(row)
+    return groups
+
+
+def test_the_half_empty_ends_of_annex_tables_do_not_give_single_column_pages_a_gutter():
+    # A 10-page act: 3 pages of single-column text, 3 annex-table pages with a
+    # corridor, 4 table pages whose upper half is full-width and only the lower
+    # half has one.  Counting those lower halves reached the 40 % share and the
+    # tables' median gutter was handed to the text pages (DU/2025/843).
+    collected = []
+    for page in range(1, 4):
+        collected += [(page, g, 500.0, 800.0) for g in _page_of_rows(page, range(60, 700, 12), 50.0, 540.0, False)]
+    for page in range(4, 7):
+        collected += [(page, g, 500.0, 800.0) for g in _page_of_rows(page, range(60, 700, 12), 50.0, 540.0, True)]
+    for page in range(7, 11):
+        upper = _page_of_rows(page, range(60, 380, 12), 50.0, 540.0, False)
+        lower = _page_of_rows(page, range(420, 700, 12), 50.0, 540.0, True)
+        collected += [(page, g, 500.0, 800.0) for g in upper + lower]
+    assert find_text_columns(collected, 595.0) == {}
+
+
+def test_a_stretch_of_the_right_hand_column_is_not_taken_for_a_margin_column_of_a_two_column_printing():
+    # DU/1991/350: two columns on every page, and "notes" found at 429 pt of a 654 pt page.
+    from polish_law_toolkit.pdf.extract import _margin_is_inside_a_column
+
+    collected = [(page, [], 654.0, 852.0) for page in (1, 2, 3)]
+    assert _margin_is_inside_a_column(429.0, collected, {1: 330.0, 2: 320.0, 3: 340.0})
+
+
+def test_a_margin_column_at_the_edge_of_a_page_or_on_a_page_without_a_corridor_is_kept():
+    from polish_law_toolkit.pdf.extract import _margin_is_inside_a_column
+
+    collected = [(page, [], 595.0, 842.0) for page in (1, 2, 3)]
+    assert not _margin_is_inside_a_column(498.0, collected, {1: 300.0, 2: 300.0, 3: 300.0})
+    assert not _margin_is_inside_a_column(429.0, collected, {1: 300.0})
+
+
+def test_a_right_column_whose_hanging_numbers_start_left_of_its_text_is_still_the_right_column():
+    # DU/2006/1590: items ("4) art. 14 otrzymuje brzmienie:") at 308 pt, running text at
+    # 326 pt, left column ending well before.  The gutter must lie left of the items.
+    pages = []
+    for page in (1, 2, 3):
+        rows = [run("dochodów osób prawnych oraz", 50.0) + run("ciężary, jeżeli pozostają", 326.0)
+                for _ in range(40)]
+        rows.append(run("dochodów osób prawnych oraz", 50.0) + run("4) art. 14 otrzymuje", 308.0))
+        pages.extend((page, row, 595.0, 842.0) for row in rows)
+    found = find_text_columns(pages, 595.0)
+    assert found and all(g <= 308.0 for g in found.values())
+
+
+def test_a_page_number_between_two_dashes_is_the_journals_head_but_a_bare_number_is_not():
+    from polish_law_toolkit.pdf.lines import is_journal_half
+    assert is_journal_half("- 4404-")
+    assert is_journal_half("– 4404 –")
+    assert not is_journal_half("4404")
+    assert not is_journal_half("- art. 4404")

@@ -193,9 +193,33 @@ def build_vocabulary(lines: list[PdfLine]) -> Counter[str]:
     be the very fragment we are trying to classify.
     """
     words: Counter[str] = Counter()
+    broken = False
     for ln in lines:
-        words.update(w.lower() for w in WORD_RE.findall(ln.text))
+        text = ln.text.rstrip()
+        found = WORD_RE.finditer(text)
+        # The two halves of a word broken at a line's end are not words the act
+        # uses: counted, a tail that recurs ("-cej", "-nych") passed for a word
+        # of its own and its hyphen stayed in the text as if it were a compound.
+        ends_broken = text.endswith("-") and not text.endswith(" -")
+        words.update(
+            m.group().lower() for m in found
+            if not (broken and m.start() == 0)
+            and not (ends_broken and m.end() == len(text) - 1)
+        )
+        broken = ends_broken
     return words
+
+
+_LAST_LETTERS = re.compile(r"[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]+$")
+_FIRST_LETTERS = re.compile(r"[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]+")
+
+#: An adverbial first half and a long adjective after it ("zdawczo-odbiorczych",
+#: "naukowo-badawcze"): a compound even when the act writes the second half
+#: nowhere else.  Narrow on purpose - a broken word it catches merely keeps the
+#: hyphen it was printed with.
+_SHAPED_AS_COMPOUND = re.compile(
+    r"^\w{3,}(?:czo|owo|lno|rno|jno|czno|dno|ano) "
+    r"(?!\w*(?:stw|ctw))\w{4,}(?:y|a|e|ej|ego|ych|ym|ymi|i|ich|iego)$", re.IGNORECASE)
 
 
 #: The invisible hyphen a typesetter sets where a word may be broken.
@@ -221,33 +245,52 @@ def join_wrapped(parts: list[str], vocabulary: Counter[str] | None = None) -> st
     text = ""
     for part in parts:
         part = part.strip()
-        if not part:
-            continue
-        if not text:
-            text = part
-            continue
-        if text.endswith(SOFT_HYPHEN):
-            # An optional hyphen at a line's end is not the writer's hyphen: the
-            # typesetter broke the word there.  Taken for ordinary text it left
-            # "księ\u00ad gi" - a space inside the word and an invisible
-            # character that defeats search and citation (B2, 1 190 times).
-            text = text[:-1] + part
-            continue
-        if text.endswith("-") and not text.endswith(" -") and part[:1] != " ":
-            if part.startswith("-"):
-                text = text + part[1:]
-                continue
-            if _is_split_word(text, part, vocabulary):
-                text = text[:-1] + part
-                continue
-            text = text + part
-            continue
-        text = f"{text} {part}"
+        if part:
+            text = join_line(text, part, vocabulary) if text else part
     return re.sub(r"\s+", " ", text.replace(SOFT_HYPHEN, "")).strip()
+
+
+def join_line(text: str, part: str, vocabulary: Counter[str] | None = None) -> str:
+    """Put the next line's text after `text`, resolving a hyphen between them.
+
+    `join_wrapped`'s single step, on its own for a caller whose text so far has
+    line breaks to keep: the rules for the hyphen are the same, the whitespace
+    elsewhere is not touched.
+    """
+    if text.endswith(SOFT_HYPHEN):
+        # An optional hyphen at a line's end is not the writer's hyphen: the
+        # typesetter broke the word there.  Taken for ordinary text it left
+        # "księ\u00ad gi" - a space inside the word and an invisible
+        # character that defeats search and citation (B2, 1 190 times).
+        return text[:-1] + part
+    if text.endswith("-") and not text.endswith(" -") and part[:1] != " ":
+        if part.startswith("-"):
+            return text + part[1:]
+        if _is_split_word(text, part, vocabulary):
+            return text[:-1] + part
+        return text + part
+    return f"{text} {part}"
 
 
 #: What may follow a hyphen left hanging on a prefix: "nie- lub małoletni".
 SUSPENDED_PREFIX_CONJUNCTIONS = frozenset({"lub", "albo", "oraz", "czy", "ani", "bądź", "względnie"})
+
+#: Verb and numeral prefixes: at a line's end each opens the word that goes on
+#: ("prze-" + "prowadzone", "jedno-" + "kondygnacyjnych"), never a compound,
+#: although what follows is often a word in its own right.
+_PREFIXES = frozenset({
+    "bez", "do", "na", "nad", "od", "po", "pod", "prze", "przed", "przy", "roz", "wy", "za",
+    "jedno", "dwu", "trzy", "cztero", "wielo",
+    # "współ-" + "działał" (Ordynacja, tekst z 2025): "działał" is a word the act uses, so the
+    # tail alone read as a compound's second half; nothing is spelled "współ-działał".
+    "współ",
+})
+
+#: Adjective endings that are no word, whatever stands before them: "ceno-" + "wych"
+#: is one broken word although "ceno" looks like a compound's adverbial half.
+_BARE_ENDINGS = frozenset({
+    "wych", "nych", "cych", "wym", "nym", "cym", "wej", "nej", "cej", "wego", "nego",
+})
 
 
 def _is_split_word(text: str, part: str, vocabulary: Counter[str] | None) -> bool:
@@ -259,25 +302,46 @@ def _is_split_word(text: str, part: str, vocabulary: Counter[str] | None) -> boo
        the hyphen was a line break ("uzasadnie-" + "nie" -> *uzasadnienie*);
     2. otherwise, does the second half stand as a word on its own?  In a genuine
        compound it does ("celno-" + *skarbowego*), while the tail of a split word
-       does not ("niewystar-" + *czający*).  The tail has to occur at least twice,
-       since this very line already contributes one occurrence of it.
+       does not ("niewystar-" + *czający*).  `build_vocabulary` leaves the broken
+       halves out, so any occurrence counted there is a word written whole.
     """
     if not vocabulary:
         return False
-    head = WORD_RE.findall(text[:-1])
-    tail_words = WORD_RE.findall(part)
-    if not head or not part[:1].islower():
+    # The two halves are the letters touching the hyphen, however few: a word
+    # broken as "po-" / "datku" or "wynikają-" / "ca" has a half shorter than
+    # anything `WORD_RE` counts, and looking for the nearest *counted* word
+    # instead judged the hyphen by its neighbour and kept it in the text.
+    head_match = _LAST_LETTERS.search(text[:-1])
+    tail_match = _FIRST_LETTERS.match(part)
+    if not head_match or not tail_match or not part[:1].islower():
         return False
-    tail = tail_words[0] if tail_words else ""
+    head, tail = head_match.group(), tail_match.group()
+    # One letter is never half of a broken word: it is a range ("lit. a-c") or a
+    # symbol ("p-chlorofenylo"), whose hyphen belongs to the text.
+    if len(head) < 2 or len(tail) < 2:
+        return (head + tail).lower() in vocabulary
     # "nie-" at a line's end is the prefix of the word that goes on ("nie-" +
     # "możliwe", art. 32 § 2 of the Ordynacja), never the start of a compound:
     # nothing is spelled "nie-możliwe", and a "nie-" before a conjunction ("nie- lub
     # niepełnoletni") is the suspended-prefix idiom, whose tail is no word to glue.
     # The act's own vocabulary cannot say so when the glued word occurs once, and
     # the tail "możliwe" then reads as a word in its own right - a compound.
-    if (head[-1].lower() == "nie" and part.lstrip().startswith(tail) and len(tail) >= 3
+    if (head.lower() == "nie" and len(tail) >= 3
             and tail.lower() not in SUSPENDED_PREFIX_CONJUNCTIONS):
         return True
-    if (head[-1] + tail).lower() in vocabulary:
+    if head.lower() in _PREFIXES and tail.lower() not in SUSPENDED_PREFIX_CONJUNCTIONS:
         return True
-    return vocabulary.get(tail.lower(), 0) < 2
+    if tail.lower() in _BARE_ENDINGS:
+        return True
+    if (head + tail).lower() in vocabulary:
+        return True
+    if tail.lower() in SUSPENDED_PREFIX_CONJUNCTIONS:
+        return False
+    if _SHAPED_AS_COMPOUND.match(f"{head} {tail}"):
+        return False
+    # A short ending after a half that is no adverb ("maksymal-" + "nych") is
+    # never a compound's second word, even where a table has left the same
+    # ending standing on its own.
+    if len(tail) <= 4 and not head.lower().endswith("o"):
+        return True
+    return not vocabulary.get(tail.lower(), 0)

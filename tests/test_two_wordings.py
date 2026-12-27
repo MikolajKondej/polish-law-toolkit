@@ -271,3 +271,53 @@ def test_an_article_header_printed_twice_in_a_row_opens_a_second_article_and_say
         child.ordinal = i
         child.finalise(taken=top, basic_taken=basic)
     assert [u.path for u in finished.walk() if u.unit_type == "article"] == ["art_24m", "art_24m~2"]
+
+
+def test_an_article_printed_twice_whose_first_footnote_says_it_holds_until_the_change_is_the_old_wording_and_the_next_the_new_one():
+    """CIT 2022, art. 24m (`~2` in 51 cases of the CIT): no brackets, but footnote 294 says "W tym
+    brzmieniu obowiązuje do wejścia w życie zmiany" - so the first is `traci_moc`, the second
+    `wejdzie_w_zycie`, and the base text derived from it no longer carries both."""
+    from helpers.pdf import numbered
+    from polish_law_toolkit.parsing.builder import TreeBuilder
+    pdf_lines = numbered([
+        line(97.0, "Art. 24m. Ilekroć w niniejszym rozdziale jest mowa o:"),
+        line(71.0, "1) spółce;"),
+        line(97.0, "Art. 24m. 1. Ilekroć w niniejszym rozdziale jest mowa o prostej spółce akcyjnej."),
+        line(97.0, "Art. 25. Następny przepis."),
+    ])
+    pdf_lines[0].footnote_refs = (294,)
+    texts = {294: "W tym brzmieniu obowiązuje do wejścia w życie zmiany, o której mowa w odnośniku 295."}
+
+    def read(footnote_texts):
+        builder = TreeBuilder(LADDER, footnote_texts=footnote_texts)
+        for i, ln in enumerate(pdf_lines):
+            builder.feed(ln, i, pdf_lines[i + 1] if i + 1 < len(pdf_lines) else None)
+        return builder.finish()
+
+    articles = [u for u in read(texts).walk() if u.unit_type == "article"]
+    assert [(a.number, a.bracket) for a in articles] == [
+        ("24m", "traci_moc"), ("24m", "wejdzie_w_zycie"), ("25", "")]
+    # Without the note nothing says which wording is which, and it is left for a person.
+    plain = [u for u in read({}).walk() if u.unit_type == "article"]
+    assert [(a.number, a.bracket) for a in plain] == [("24m", ""), ("24m", ""), ("25", "")]
+
+
+def test_an_article_whose_footnote_mark_lands_on_its_first_section_is_still_the_old_wording():
+    """VAT 2025, art. 106g: "Art. 106g. 1. …" carries the note "Obowiązuje do wejścia w życie
+    zmiany", but the header line is the first section's, not the article's - and the new wording,
+    "Art. 106g. (uchylony)", was `art_106g~2` with no bracket (183 of the VAT's 227 cases)."""
+    from helpers.pdf import numbered
+    from polish_law_toolkit.parsing.builder import TreeBuilder
+    pdf_lines = numbered([
+        line(97.0, "Art. 106g. 1. Faktury wystawia się w dwóch egzemplarzach."),
+        line(97.0, "2. Drugi ustęp."),
+        line(97.0, "Art. 106g. (uchylony)"),
+        line(97.0, "Art. 106h. Następny przepis."),
+    ])
+    pdf_lines[0].footnote_refs = (77,)
+    builder = TreeBuilder(LADDER, footnote_texts={77: "Obowiązuje do wejścia w życie zmiany, o której mowa w odnośniku 78."})
+    for i, ln in enumerate(pdf_lines):
+        builder.feed(ln, i, pdf_lines[i + 1] if i + 1 < len(pdf_lines) else None)
+    articles = [u for u in builder.finish().walk() if u.unit_type == "article"]
+    assert [(a.number, a.bracket) for a in articles] == [
+        ("106g", "traci_moc"), ("106g", "wejdzie_w_zycie"), ("106h", "")]

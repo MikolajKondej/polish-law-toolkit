@@ -10,7 +10,7 @@ table in a block a test compares with this one, so the document cannot drift fro
 
 from __future__ import annotations
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.8.0"
 
 #: table -> the columns the contract adds to it, which a receiver may rely on.
 ADDED_COLUMNS = {

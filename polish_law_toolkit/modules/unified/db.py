@@ -8,6 +8,7 @@ decisions - is this PDF new, unchanged, or an old one come back - are
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -222,6 +223,22 @@ class UnifiedQueries:
             "INSERT INTO unified_favorites (eli, added_at, source) VALUES (%s, %s, %s) "
             "ON CONFLICT (eli) DO NOTHING", (eli, _now(), source))
         return cursor.rowcount > 0
+
+    def set_act_fields(self, eli: str, fields: list[str]) -> None:
+        """Keep a person's choice of the act's fields of law; it wins over the automatic guess."""
+        self.conn.execute(
+            "INSERT INTO unified_act_fields (eli, fields, set_at) VALUES (%s, %s, %s) "
+            "ON CONFLICT (eli) DO UPDATE SET fields = EXCLUDED.fields, set_at = EXCLUDED.set_at",
+            (eli, json.dumps(fields), _now()))
+
+    def act_field_choices(self) -> dict[str, str]:
+        """`{eli: fields}` of every act whose fields of law a person chose (the raw JSON, as stored)."""
+        return {r["eli"]: r["fields"] for r in self.conn.execute(
+            "SELECT eli, fields FROM unified_act_fields").fetchall()}
+
+    def clear_act_fields(self, eli: str) -> bool:
+        """Give the act back to the automatic guess."""
+        return self.conn.execute("DELETE FROM unified_act_fields WHERE eli = %s", (eli,)).rowcount > 0
 
     def saved_views(self) -> list:
         """The saved views of the list of acts, in the order they were saved."""

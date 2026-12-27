@@ -7,6 +7,7 @@ MODULE = Module(
     label="API",
     description="Dane programu dla innych programów (HTTP/JSON): spis tras i dokumentacja.",
     base=True,
+    contributes=(("api.services", "polish_law_toolkit.modules.api.service:services"),),
     legacy_stamp="",
     hook_points=(("services", "data", "polish_law_toolkit.modules.api.hooks"),),
     tools=(Tool(order=90, path="/api", label="API dla programistów",

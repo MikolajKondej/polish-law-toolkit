@@ -12,7 +12,6 @@ import it.
 
 from __future__ import annotations
 
-from polish_law_toolkit.db._row import Row
 
 import hashlib
 from dataclasses import dataclass

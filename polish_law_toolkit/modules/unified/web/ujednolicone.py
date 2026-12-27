@@ -26,7 +26,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from starlette.datastructures import QueryParams
 
-from polish_law_toolkit import PARSER_VERSION, act_type, jobs
+from polish_law_toolkit import PARSER_VERSION, act_type, jobs, legal_domain
 from polish_law_toolkit.ids import ActIdError, parse_act_id
 from polish_law_toolkit.eli_client import EliClient, EliError
 from polish_law_toolkit.modules.unified import find
@@ -311,7 +311,7 @@ def router(deps: Deps) -> APIRouter:
              "chips": filtry.chips({k: v[2] for k, v in extra_forms.items()}), "lata": years, "total_all": len(everything),
              "documents_shown": document_total(rows), "forms": FORMS + tuple(extra_forms.values()), "marks": marks, "gaps": gaps,
              "sources": SOURCES, "states": STATES, "publishers": PUBLISHERS,
-             "kinds": act_type.KINDS, "sort_names": SORT_NAMES, "page_sizes": PAGE_SIZES,
+             "kinds": act_type.KINDS, "fields": legal_domain.FIELDS, "sort_names": SORT_NAMES, "page_sizes": PAGE_SIZES,
              "do_przejrzenia": asked, "widoki": views,
              "efekt_wszystkie": effect_all,
              "potrzeby": {row["eli"]: row_needs(row) for row in rows},
@@ -493,6 +493,27 @@ def router(deps: Deps) -> APIRouter:
                     db.remove_unified_favorite(canonical)
                 else:
                     db.add_unified_favorite(canonical)
+        target = wroc if wroc.startswith("/") and not wroc.startswith("//") else "/ujednolicone"
+        return RedirectResponse(target, status_code=303)
+
+    @router.post("/ujednolicone/dziedziny")
+    def set_fields(eli: str = Form(...), wroc: str = Form("/ujednolicone"),
+                   akcja: str = Form("zapisz"), dziedzina: list[str] = Form(default=[])):
+        """Set the act's fields of law by hand, or give it back to the automatic guess.
+
+        A choice with nothing ticked is kept too ("no field"): it is a decision, and
+        only `automatycznie` removes it.  Keys we do not offer are dropped.
+        """
+        try:
+            canonical = parse_act_id(eli).eli
+        except ActIdError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        with get_db() as db:
+            with db.conn:
+                if akcja == "automatycznie":
+                    db.clear_act_fields(canonical)
+                else:
+                    db.set_act_fields(canonical, list(legal_domain.clean_fields(dziedzina)))
         target = wroc if wroc.startswith("/") and not wroc.startswith("//") else "/ujednolicone"
         return RedirectResponse(target, status_code=303)
 

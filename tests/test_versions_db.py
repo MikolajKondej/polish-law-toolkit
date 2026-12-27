@@ -89,6 +89,33 @@ def test_each_version_keeps_its_own_units(db, act):
     assert len({tuple(u["id"] for u in db.get_units(t)) for t in texts}) == 3
 
 
+def _note_of(db, text_id):
+    return db.conn.execute("SELECT incomplete, incomplete_note FROM act_texts WHERE id = %s",
+                           (text_id,)).fetchone()
+
+
+def test_a_scan_marked_unreadable_stays_marked_when_the_same_file_is_read_again(db, act):
+    act_id, texts = act
+    first = texts[0]
+    name = db.get_text(first)["file_name"]
+    db.mark_incomplete(first, "skan nieczytelny: OCR 91 z 600 jednostek")
+    again = add_version(db, act_id, name=name, valid_from="1993-01-01")
+    flag, note = _note_of(db, again)
+    assert flag == 1 and note.startswith("skan nieczytelny")
+
+
+def test_a_new_publication_under_the_same_file_name_starts_unmarked(db, act):
+    act_id, texts = act
+    name = db.get_text(texts[0])["file_name"]
+    db.mark_incomplete(texts[0], "skan nieczytelny")
+    other = db.replace_text(
+        act_id, text_type="T", text_type_label="t.j.", file_name=name, source_url="u",
+        source_format="pdf", sha256="inna-publikacja", byte_size=10, page_count=90,
+        basis_note=None, stats={}, warnings=[], make_primary=False)
+    db.place_version(other, kind="official", valid_from="1993-01-01")
+    assert tuple(_note_of(db, other)) == (0, None)
+
+
 # --------------------------------------------------- search across versions
 
 

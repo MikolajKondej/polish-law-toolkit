@@ -422,3 +422,10 @@ def test_a_division_with_a_suffix_letter_is_ordered_by_its_figures_first(previou
 def test_a_marker_typed_for_a_unit_without_a_rank_is_not_a_marker(value):
     from polish_law_toolkit.parsing.markers import marker_named
     assert marker_named(value) is None
+
+
+def test_an_article_printed_without_the_stop_after_art_still_opens():
+    from polish_law_toolkit.parsing.markers import ARTICLE_RE
+
+    assert ARTICLE_RE.match("Art 226b. 1. Funkcjonariuszowi").group("num") == "226b"
+    assert not ARTICLE_RE.match("Art 226 tej ustawy stosuje się")

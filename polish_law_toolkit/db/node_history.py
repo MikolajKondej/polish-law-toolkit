@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from collections import Counter
 
+from ..wording import same_wording
+
 STATUSES = ("bez_zmian", "zmienione_brzmienie", "przenumerowany", "uchylony", "dodany",
             "obnizony", "niepewne")
 
@@ -24,7 +26,7 @@ def status_of(how: str, confident: int, earlier_text: str | None, later_text: st
     if not confident:
         return "niepewne"
     if how == "kept":
-        return "bez_zmian" if (earlier_text or "") == (later_text or "") else "zmienione_brzmienie"
+        return "bez_zmian" if same_wording(earlier_text, later_text) else "zmienione_brzmienie"
     return _HOW.get(how, "niepewne")
 
 

@@ -4,7 +4,9 @@ from polish_law_toolkit.modules import Area, Module
 
 MODULE = Module(
     machinery=("^/ujednolicone/(?:sprawdz|odczytaj|odczytaj-ponownie)(?:/|$)", "^/sprawdz-eli$",
-               "^/ujednolicone/[^/]+/[^/]+/[^/]+/(?:sprawdz|odczytaj)$"),
+               "^/ujednolicone/[^/]+/[^/]+/[^/]+/(?:sprawdz|odczytaj|aktualizuj)$",
+               "^/ujednolicone/(?:zbiorczo|zbiorczo-eli)$",
+               "^/ujednolicone/[^/]+/[^/]+/[^/]+/zmieniajace/pobierz$"),
     name="unified",
     legacy_stamp="u0001",
     label="Polskie akty prawne",
@@ -23,7 +25,7 @@ MODULE = Module(
         accent=("#1f6a63", "#e4f1ef", "#6fc4b9", "#17302d"),
         badge="polish_law_toolkit.modules.unified.web.badges:badges"),),
     tables=("unified_publications", "unified_sightings", "unified_checks",
-            "unified_favorites", "unified_views"),
+            "unified_favorites", "unified_views", "unified_act_fields"),
     db_mixins=("polish_law_toolkit.modules.unified.db:UnifiedQueries",),
     settings=("polish_law_toolkit.modules.unified.settings:UnifiedSettings",),
     jobs=("polish_law_toolkit.modules.unified.jobs:JOBS",),

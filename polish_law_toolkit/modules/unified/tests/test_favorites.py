@@ -154,3 +154,24 @@ def test_the_title_column_filters_statutes_and_regulations_and_keeps_the_other_f
     assert "Ustawa o czymś innym" in client.get("/ujednolicone?rodzaj=ustawa").text
     # A value we do not offer shows the whole list.
     assert "Rozporządzenie Ministra Finansów" in client.get("/ujednolicone?rodzaj=bzdura").text
+
+
+def test_a_field_of_law_set_by_hand_wins_over_the_guess_and_can_be_given_back(settings, client):
+    with Database(settings.database_url) as db:
+        store(db, META)
+    assert "dziedzina=podatkowe" not in client.get("/ujednolicone").text  # not ticked by default
+    address = "/ujednolicone/DU/1992/86/dokumenty"
+
+    def fields():
+        with Database(settings.database_url) as db:
+            row = [r for r in db.list_unified_texts() if r["eli"] == "DU/1992/86"][0]
+            return row["fields_override"]
+
+    client.post("/ujednolicone/dziedziny", data={"eli": "DU/1992/86", "dziedzina": ["karne", "zly"]},
+                follow_redirects=False)
+    assert fields() == '["karne"]'
+    assert client.get("/ujednolicone?dziedzina=karne").text.count("DU/1992/86") >= 1
+    assert "ustawiona ręcznie" in client.get(address).text
+    client.post("/ujednolicone/dziedziny", data={"eli": "DU/1992/86", "akcja": "automatycznie"},
+                follow_redirects=False)
+    assert fields() is None
