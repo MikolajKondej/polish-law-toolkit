@@ -19,9 +19,8 @@ returning a router costs one line per module and touches no signature at all.
 
 from __future__ import annotations
 
-import threading
 from dataclasses import dataclass
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -29,6 +28,9 @@ from fastapi.templating import Jinja2Templates
 from ..config import Settings
 from ..db import Database, RunClaim
 from . import person
+
+if TYPE_CHECKING:
+    from .. import jobs
 
 
 @dataclass(frozen=True, slots=True)

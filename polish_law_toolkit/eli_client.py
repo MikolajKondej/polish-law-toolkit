@@ -18,9 +18,7 @@ import http.client
 import json
 import random
 import re
-import threading
 import time
-import uuid
 import urllib.error
 import urllib.parse
 import urllib.request

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any, Iterable, Mapping, Sequence
 
-from .model import Difference, SourceLine
+from .model import SourceLine
 
 
 def counts_by_kind(items: Iterable[Any]) -> dict[str, int]:

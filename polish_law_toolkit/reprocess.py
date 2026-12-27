@@ -39,6 +39,7 @@ rather than left to be noticed later.
 
 from __future__ import annotations
 
+import traceback
 import json
 from typing import Any, Callable, Sequence
 
@@ -202,7 +203,11 @@ def reprocess_act(
             # wrote before it failed is therefore not kept, which is the safer
             # of the two: it is a half-finished result.
             db.conn.rollback()
-            stage = StageResult(name, "error", f"{type(exc).__name__}: {exc}")
+            # Where it was raised goes with it: a bare `IndexError: list index out of range`
+            # from a stage that reads dozens of acts says nothing about which line.
+            frames = traceback.extract_tb(exc.__traceback__)
+            where = f" ({frames[-1].filename.rsplit('/', 1)[-1]}:{frames[-1].lineno})" if frames else ""
+            stage = StageResult(name, "error", f"{type(exc).__name__}: {exc}{where}")
         db.conn.commit()
         _finish(result, on_result, stage)
 

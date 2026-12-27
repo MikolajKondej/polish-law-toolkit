@@ -401,6 +401,13 @@ _JOURNAL_HALF = re.compile(
     r"|poz\d{1,5}(?:i\d{1,5})*)$")
 
 
+#: A page number alone between two dashes, "- 4404-" - the middle of the journal's running head
+#: where the two-column printings split it, left on a line of its own at the page's top.  Left
+#: in, it was read as text and the article opening right under it ("Art. 168." of the 1998
+#: Ordynacja) lost its start.  Both dashes are required, so a bare number of the text is spared.
+_DASHED_PAGE_NUMBER = re.compile(r"^[—–-]\s*\d{1,5}\s*[—–-]$")
+
+
 def is_journal_half(text: str) -> bool:
     """Whether `text` is an OCR-split half of the journal's own running head.
 
@@ -416,6 +423,8 @@ def is_journal_half(text: str) -> bool:
     trails whatever punctuation followed it in the sentence.
     """
     stripped = text.strip()
+    if _DASHED_PAGE_NUMBER.match(stripped):
+        return True
     normalised = re.sub(r"[^0-9a-ząćęłńóśźż]", "", stripped.lower())
     if not _JOURNAL_HALF.match(normalised):
         return False
@@ -547,6 +556,8 @@ GUTTER_MIN = 6.0
 #: otherwise single-column act is a table, not a layout, and splitting an act
 #: that has no columns would be far worse than leaving one that has.
 GUTTER_PAGE_SHARE = 0.4
+#: How far into a corridor, in bins, the gutter is put.
+GUTTER_LEFT_EDGE_BINS = 2
 
 
 def find_text_columns(
@@ -591,8 +602,19 @@ def find_text_columns(
             # would give it, missed this scan's own by enough to read the
             # KKS's art. 1 and its neighbour in the right column as one line.
             # The lower half of such a page is columns only.
-            half = heights[page_no] / 2
-            gutter = _corridor([g for g in groups if min(c["top"] for c in g) > half], width)
+            #
+            # Only the first page, though.  Applied to every page it let the
+            # half-empty last page of each annex table count as a corridor, and
+            # DU/2025/843 (ryczałt, 73 pages, half of them annex tables) reached
+            # the share below with 25 real corridors and a few lower halves; the
+            # median gutter of the tables was then handed to the single-column
+            # pages of the act, whose right-aligned heading it split off and
+            # read after the body - the whole act became an annex and no article
+            # was found.
+            gutter = None
+            if page_no == min(per_page):
+                half = heights[page_no] / 2
+                gutter = _corridor([g for g in groups if min(c["top"] for c in g) > half], width)
         if gutter is not None:
             found[page_no] = gutter
 
@@ -642,8 +664,17 @@ def _corridor(groups: list[list[dict]], width: float) -> float | None:
         else:
             run = 0
     if best_run * GUTTER_BIN >= GUTTER_MIN:
-        # The corridor's right-hand edge: where the second column starts.
-        return float((best_start + best_run) * GUTTER_BIN)
+        # Just inside the corridor's left-hand edge, not at its right-hand one.  The
+        # right edge is where the second column's *body* starts, and a column set
+        # with hanging numbers puts only a few lines further left than that: in
+        # DU/2006/1590 the right column's items ("4) art. 14 otrzymuje brzmienie:")
+        # start at 308 pt and its running text at 326, so a gutter at 326 left the
+        # items on the left side and glued each to the line beside it - art. 14f-14p
+        # of the Ordynacja read as one muddle and sixteen later changes found nothing
+        # to change.  Everything the left column prints ends before the corridor
+        # begins, so a line starting past this point is the right column's whatever
+        # its indentation.
+        return float((best_start + GUTTER_LEFT_EDGE_BINS) * GUTTER_BIN)
     return None
 
 

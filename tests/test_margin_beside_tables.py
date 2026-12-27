@@ -175,3 +175,19 @@ def test_an_annex_line_at_the_margin_column_is_a_note_and_not_a_cell_of_the_tabl
                    text="Nowe brzmienie", kind="body", at_margin_column=True)
     _mark_annex_zone([heading, cell, note], page_count=1)
     assert (cell.kind, note.kind) == ("annex", "margin")
+
+
+def test_the_heading_of_a_numbered_annex_standing_in_the_margin_column_still_opens_the_annex():
+    # VAT of 2023-07-07, s. 205: "Załącznik nr 10", bold at 484 pt where the page's
+    # notes stand, followed the repealed annex 9 and was cut out as a note, so the
+    # annex's table was read into annex 9.
+    from polish_law_toolkit.pdf.classify import _mark_annex_zone
+
+    first = PdfLine(page=2, top=60.0, x0=446.0, x1=544.0, size=9.0, bold=False,
+                    text="Załącznik nr 9 (uchylony)", kind="body")
+    second = PdfLine(page=2, top=78.0, x0=484.0, x1=544.0, size=9.0, bold=True,
+                     text="Załącznik nr 10", kind="margin", at_margin_column=True)
+    note = PdfLine(page=2, top=120.0, x0=498.0, x1=570.0, size=9.0, bold=False,
+                   text="Nowe brzmienie", kind="body", at_margin_column=True)
+    _mark_annex_zone([first, second, note], page_count=2)
+    assert (second.kind, note.kind) == ("annex", "margin")

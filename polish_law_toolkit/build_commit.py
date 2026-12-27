@@ -8,4 +8,4 @@ the line below, and `.githooks/pre-commit` runs it, so the value follows the cod
 wherever it is copied.  Do not edit it by hand.
 """
 
-COMMIT = "0e7cde7"
+COMMIT = "1c2a295"

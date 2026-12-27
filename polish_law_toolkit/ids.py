@@ -169,6 +169,15 @@ _LEAD_IN_YEAR_RE = re.compile(r"z\s+dnia\s+\d{1,2}\s+\S+\s+(?P<year>(?:19|20)\d{
 #: start borrowing years off whatever sentence came before.
 _LEAD_IN_REACH = 160
 
+#: How far back when nothing closer states a year.  A title such as `o zmianie
+#: ustawy o podatku dochodowym od osób fizycznych, ustawy o podatku dochodowym
+#: od osób prawnych oraz niektórych innych ustaw` puts its date well over 160
+#: characters before the brackets; the longer look is taken only when the
+#: journal opens a bracket, and nothing between the date and it closes an
+#: earlier one or starts another sentence.
+_LONG_TITLE_REACH = 500
+_NEW_SENTENCE_RE = re.compile(r"\)|(?<!\br)\.\s+[A-ZĄĆĘŁŃÓŚŹŻ(]")
+
 
 def find_citations(text: str) -> list[ActId]:
     """Every journal citation appearing in a passage, in the order they appear.
@@ -221,6 +230,12 @@ def find_citations(text: str) -> list[ActId]:
         # original one: exactly the address an old act names ours by.
         lead_in = _LEAD_IN_YEAR_RE.search(
             text[max(0, journal.start() - _LEAD_IN_REACH):journal.start()])
+        if lead_in is None:
+            before = text[max(0, journal.start() - _LONG_TITLE_REACH):journal.start()]
+            last = next(reversed(list(_LEAD_IN_YEAR_RE.finditer(before))), None)
+            if (last is not None and before.rstrip().endswith("(")
+                    and not _NEW_SENTENCE_RE.search(before[last.end():])):
+                lead_in = last
         year: int | None = int(lead_in.group("year")) if lead_in else None
         boundaries = sorted(
             [(m.start(), m) for m in _SERIES_YEAR_RE.finditer(tail)]

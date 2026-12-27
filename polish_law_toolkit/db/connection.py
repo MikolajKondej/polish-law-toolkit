@@ -12,10 +12,13 @@ directory and start writing.  Under PostgreSQL the schema belongs to Alembic
 from __future__ import annotations
 
 import os
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from .conn import Conn
 from .engine import get_engine
+
+if TYPE_CHECKING:
+    from . import Database
 
 
 class Connection:

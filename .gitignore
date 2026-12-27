@@ -19,3 +19,5 @@ tests/*.pkl
 
 # Adresy baz PostgreSQL z hasłami (wzór w .env.example)
 .env
+
+.DS_Store

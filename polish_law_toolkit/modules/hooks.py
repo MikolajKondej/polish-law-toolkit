@@ -80,7 +80,8 @@ def check(found: dict[str, Module]) -> dict[str, str]:
             owner = owner_of(point)
             if owner not in found:
                 continue
-            if owner not in module.requires and owner not in module.enhances:
+            # A module may contribute to its own point (the API module offers its own service).
+            if owner != module.name and owner not in module.requires and owner not in module.enhances:
                 why = (f"Moduł {module.name!r} dokłada do {point!r}, a nie ma {owner!r} "
                        "w requires ani w enhances.")
             elif point not in points:

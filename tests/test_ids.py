@@ -128,3 +128,16 @@ def test_an_eli_id_is_shown_as_the_citation_a_reader_would_write():
 def test_something_that_is_not_an_eli_id_is_left_as_it_came():
     assert eli_citation("t.j. 2011-03-09") == "t.j. 2011-03-09"
     assert eli_citation(None) == ""
+
+
+def test_a_long_title_does_not_lose_the_year_of_the_address_that_follows_it():
+    text = ("W ustawie z dnia 29 października 2021 r. o zmianie ustawy o podatku "
+            "dochodowym od osób fizycznych, ustawy o podatku dochodowym od osób "
+            "prawnych oraz niektórych innych ustaw (Dz. U. poz. 2105 i 2349)")
+    assert [a.eli for a in find_citations(text)][:1] == ["DU/2021/2105"]
+
+
+def test_the_longer_look_back_does_not_borrow_the_year_of_an_earlier_citation():
+    text = ("ustawa z dnia 9 września 2000 r. o podatku (Dz.U. Nr 86, poz. 959) "
+            + "oraz przepisy wydane na jej podstawie " * 6 + "(Dz. U. poz. 2105)")
+    assert [a.eli for a in find_citations(text)] == ["DU/2000/959"]

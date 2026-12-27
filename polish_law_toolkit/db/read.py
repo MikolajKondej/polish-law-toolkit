@@ -12,6 +12,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from ..kinds import UNREADABLE_SCAN_PREFIX
 from ._shared import _prepare_fts_query, _query
 
 #: What `search` wraps a hit in inside a snippet.  Not `<mark>`: the text
@@ -119,6 +120,13 @@ class ReadQueries:
         if unknown:
             raise TypeError(f"place_version got columns no module declares: {sorted(unknown)}")
         extra = "".join(f", {column} = %s" for column in columns)
+        if not incomplete:
+            # Placing a text says nothing about whether its scan is legible: a
+            # person's mark (`skan`) stays unless this call brings a note of its own.
+            held = self.conn.execute(
+                "SELECT incomplete_note FROM act_texts WHERE id = %s", (text_id,)).fetchone()
+            if held is not None and (held[0] or "").lower().startswith(UNREADABLE_SCAN_PREFIX):
+                incomplete, incomplete_note = True, held[0]
         self.conn.execute(
             f"""UPDATE act_texts
                   SET kind = %s, valid_from = %s,

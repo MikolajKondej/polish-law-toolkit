@@ -71,3 +71,16 @@ def test_an_annex_opener_in_front_matter_does_not_open_the_zone():
               pdf_line(8, "dalszy tekst")]
     _mark_annex_zone(lines, page_count=8)
     assert {ln.kind for ln in lines} == {"body", "front_matter"}
+
+
+def test_the_cover_of_an_announcement_that_calls_the_act_its_annex_does_not_open_the_annex_zone():
+    """In the consolidated texts of 2005 the act follows "Załącznik do obwieszczenia
+    Marszałka Sejmu" (Ordynacja, Dz.U. 2005 poz. 60): the whole text was read as
+    annex material and the import found no body at all."""
+    lines = [pdf_line(1, "Załącznik do obwieszczenia Marszałka Sejmu", x0=420.0, bold=True),
+             pdf_line(1, "USTAWA", bold=True),
+             pdf_line(2, "Art. 1. Ustawa określa zasady."),
+             pdf_line(7, "Załącznik nr 1", bold=True),
+             pdf_line(7, "Tabela", kind="footnote")]
+    _mark_annex_zone(lines, page_count=8)
+    assert [ln.kind for ln in lines] == ["body", "body", "body", "annex", "annex"]

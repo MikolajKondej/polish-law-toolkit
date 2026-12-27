@@ -9,7 +9,6 @@ and the markup for it through the `status_chips` slot of `_status.html`.
 
 from __future__ import annotations
 
-from polish_law_toolkit.db._row import Row
 
 import json
 from typing import Any, Mapping

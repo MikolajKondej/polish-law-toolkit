@@ -34,7 +34,7 @@ from .content import article_findings, unaccounted_lines
 from .notes_classes import (consolidate_swallowed, footnote_findings, margin_note_findings,
                             repeated_designations)
 from .repairs import parser_corrections
-from .labels import CHECK_LABELS, NEEDS_A_PDF
+from .labels import CHECK_LABELS
 from .model import Check, Report, _source, stored_text
 from .structural import _check_reattached, _structural
 

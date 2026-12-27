@@ -9,6 +9,7 @@ from polish_law_toolkit.pdf.classify import _classify
 from polish_law_toolkit.pdf.extract import _footnote_floors, extract_document
 from polish_law_toolkit.pdf.lines import (_cluster_chars_into_lines, _render_line,
                                 find_page_furniture)
+from polish_law_toolkit.parsing.builder import _join_lines
 from polish_law_toolkit.pdf.model import PdfLine
 from polish_law_toolkit.pdf.notes import (_assemble_footnotes, _collect_margin_notes,
                                 build_vocabulary, join_wrapped)
@@ -329,10 +330,43 @@ def test_compound_is_kept_when_its_second_half_is_a_word_of_its_own():
 
 
 def test_split_word_whose_tail_occurs_only_here_is_rejoined():
-    # "czający" appears once - contributed by this very line - so it is a fragment.
-    vocab = Counter({"czający": 1, "wyciąg": 6})
+    # "czający" is written whole nowhere in the act, so it is a fragment.
+    vocab = Counter({"wyciąg": 6})
     assert join_wrapped(["uzna wyciąg za niewystar-", "czający."], vocab) == \
         "uzna wyciąg za niewystarczający."
+
+
+def test_a_split_word_with_a_two_letter_half_is_rejoined():
+    """DU/1993/50 kept "po-datku" and "wynikają-ca": the short half was skipped over."""
+    vocab = Counter({"podatku": 9, "ewidencji": 5, "wynikający": 2})
+    assert join_wrapped(["kwota po-", "datku należnego"], vocab) == "kwota podatku należnego"
+    assert join_wrapped(["kwota wynikają-", "ca z ewidencji"], vocab) == "kwota wynikająca z ewidencji"
+
+
+def test_a_range_of_single_letters_keeps_its_hyphen():
+    vocab = Counter({"mowa": 9})
+    assert join_wrapped(["o których mowa w lit. a-", "c ustawy"], vocab) == \
+        "o których mowa w lit. a-c ustawy"
+
+
+def test_a_tail_repeated_only_after_a_line_break_is_not_taken_for_a_word():
+    lines = [fn_line(t) for t in ("strona umożliwiają-", "cej pracy", "osoba zawierają-", "cej umowę")]
+    assert "cej" not in build_vocabulary(lines)
+
+
+def test_a_short_ending_after_a_half_that_is_no_adverb_is_rejoined():
+    vocab = Counter({"nych": 2})
+    assert join_wrapped(["wyroby chemicz-", "nych zakładów"], vocab) == "wyroby chemicznych zakładów"
+
+
+def test_an_adverbial_compound_written_once_keeps_its_hyphen():
+    vocab = Counter({"protokół": 3})
+    assert join_wrapped(["protokół zdawczo-", "odbiorczych"], vocab) == "protokół zdawczo-odbiorczych"
+
+
+def test_a_broken_noun_after_an_adverbial_looking_half_is_rejoined():
+    vocab = Counter({"protokół": 3})
+    assert join_wrapped(["organ rzeczo-", "znawstwa"], vocab) == "organ rzeczoznawstwa"
 
 
 def test_hyphen_is_preserved_when_there_is_no_corpus_to_consult():
@@ -350,6 +384,45 @@ def test_the_prefix_nie_at_the_end_of_a_line_is_rejoined_even_when_its_tail_is_a
 def test_a_suspended_nie_before_a_conjunction_keeps_its_hyphen():
     vocab = Counter({"lub": 9, "małoletni": 3})
     assert join_wrapped(["osoby nie-", "lub małoletnie"], vocab) == "osoby nie-lub małoletnie"
+
+
+@pytest.mark.parametrize("head, tail, word", [
+    ("terytorialne", "go", "terytorialnego"),
+    ("roczne", "go", "rocznego"),
+    ("prze", "prowadzone", "przeprowadzone"),
+    ("do", "wód", "dowód"),
+    ("ceno", "wych", "cenowych"),
+    ("jedno", "kondygnacyjnych", "jednokondygnacyjnych"),
+])
+def test_words_left_split_in_the_vat_act_and_the_2015_budget_act_are_rejoined(head, tail, word):
+    # Each tail here may also stand in the act on its own.
+    vocab = Counter({tail: 5, "ustawy": 3})
+    assert join_wrapped([f"art. {head}-", f"{tail} ustawy"], vocab) == f"art. {word} ustawy"
+
+
+@pytest.mark.parametrize("head, tail", [
+    ("budowlano", "montażowe"), ("propan", "butan"), ("rzeczowo", "finansowego"),
+])
+def test_real_compounds_of_those_acts_keep_their_hyphen(head, tail):
+    vocab = Counter({tail: 5})
+    assert join_wrapped([f"roboty {head}-", f"{tail} razem"], vocab) == f"roboty {head}-{tail} razem"
+
+
+@pytest.mark.parametrize("head, tail, word", [
+    ("wy", "konywania", "wykonywania"), ("wła", "ścicielami", "właścicielami"),
+])
+def test_a_word_broken_where_a_quoted_passage_begins_is_rejoined(head, tail, word):
+    vocab = Counter({"ustawy": 3})
+    parts = [(f"do {head}-", False), (f"{tail} „umów", True), ("dalej”", True)]
+    assert _join_lines(parts, vocab) == f"do {word} „umów\ndalej”"
+
+
+def test_a_word_broken_between_two_kept_lines_is_rejoined_and_the_other_breaks_stay():
+    # An opening quotation mark a scan never closed makes the rest of the article a quoted span, line breaks and all.
+    vocab = Counter({"podatkowy": 2})
+    parts = [("„zakład oznacza po-", True), ("datkowy rok,", True), ("a) w celno-", True), ("-skarbowej sprawie", True),
+             ("b) od 1 -", True), ("do 3 lat", True)]
+    assert _join_lines(parts, vocab) == "„zakład oznacza podatkowy rok,\na) w celno-skarbowej sprawie\nb) od 1 -\ndo 3 lat"
 
 
 def test_vocabulary_counts_occurrences():
@@ -811,3 +884,11 @@ def test_two_footnote_marks_set_side_by_side_after_an_article_number_are_both_dr
     assert text == "Art. 1. Kodeks"
     assert refs == (2, 3)
     assert lead is None
+
+
+def test_a_word_broken_after_the_prefix_wspol_is_one_word_even_when_its_tail_is_a_word_the_act_uses():
+    vocab = Counter({"działał": 4, "współdziałał": 1})
+    assert join_wrapped(["organ współ-", "działał z innym"], vocab) == "organ współdziałał z innym"
+    # With the tail also standing alone, the glued word may be missing from the act: the prefix decides.
+    assert join_wrapped(["organ współ-", "działał z innym"], Counter({"działał": 4})) == \
+        "organ współdziałał z innym"

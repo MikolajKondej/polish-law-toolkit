@@ -21,6 +21,16 @@ wyłączony, znika ze spisu, a jej trasy odpowiadają 404.
 | `rdzen` | `GET /api/acts`, `/api/acts/{wydawca}/{rok}/{pozycja}`, `…/unit/{ścieżka}`, `GET /api/search` |
 | `unified` | `GET /api/unified/{wydawca}/{rok}/{pozycja}` (publikacje), `…/html` (tekst jako jeden plik HTML) |
 | `eksport` | `GET /api/eksport` (akty), `…/{wydawca}/{rok}/{pozycja}` (akt.json), `…/jednostki` (JSONL), `…/tekst` (Markdown); `GET`/`POST /api/eksport/archiwa`, `GET …/archiwa/{id}`, `GET …/archiwa/{id}/plik`, `DELETE …/archiwa/{id}` |
+| `system` | `GET /api/system/moduly` (moduły i ich stan), `GET /api/system/zadania` (ostatnie zadania) |
+
+Usługi modułów dokładanych (są w spisie tylko tam, gdzie dany moduł jest zainstalowany i włączony):
+
+| usługa | trasy |
+|---|---|
+| `pobieranie` | `GET /api/pobieranie` (stan), `…/kolejka`, `…/bledy` |
+
+Te usługi są tylko do odczytu: zamawianie pobrań, wstrzymywanie i zmiana ustawień zostają w interfejsie.
+Żadna nie ujawnia ścieżek plików z tego komputera.
 
 ## Jak zgłosić usługę z własnego modułu
 

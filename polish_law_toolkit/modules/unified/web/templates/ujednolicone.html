@@ -109,6 +109,12 @@
     <label><span><input type="radio" name="rodzaj" value="{{ key }}" {{ 'checked' if f.rodzaj == key }}> {{ label }}</span><span class="ile">{{ counts.rodzaj.get(key, 0) }}</span></label>
     {% endfor %}
   </fieldset>
+  {% set pola = {'podatkowe': tr("Podatkowe"), 'karne': tr("Karne i wykroczenia"), 'cywilne': tr("Cywilne i rodzinne"), 'pracy': tr("Pracy i ubezpieczeń społecznych"), 'administracyjne': tr("Administracyjne i ustrojowe"), 'finansowe': tr("Finanse publiczne, banki, rynek kapitałowy"), 'gospodarcze': tr("Gospodarcze i handel"), 'nieruchomosci': tr("Nieruchomości, budownictwo, planowanie"), 'zdrowie': tr("Zdrowie i farmacja"), 'rolnictwo-srodowisko': tr("Rolnictwo i środowisko"), 'edukacja': tr("Edukacja, nauka, kultura"), 'transport': tr("Transport i łączność"), 'energia': tr("Energetyka, górnictwo, cyfryzacja"), 'obrona': tr("Obrona i bezpieczeństwo")} %}
+  <fieldset><legend>{{ tr("Dziedzina prawa") }}</legend>
+    {% for key, label in fields if counts.dziedzina.get(key) or key in f.dziedzina %}
+    <label><span><input type="checkbox" name="dziedzina" value="{{ key }}" {{ 'checked' if key in f.dziedzina }}> {{ pola[key] }}</span><span class="ile">{{ counts.dziedzina.get(key, 0) }}</span></label>
+    {% endfor %}
+  </fieldset>
   <fieldset><legend>{{ tr("Akt ma") }}</legend>
     {% for key, label, short in forms %}
     <label><span><input type="checkbox" name="ma" value="{{ key }}" {{ 'checked' if key in f.ma }}> {{ short }}</span><span class="ile">{{ counts.ma.get(key, 0) }}</span></label>

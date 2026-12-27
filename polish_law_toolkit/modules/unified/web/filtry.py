@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping
 from urllib.parse import urlencode
 
-from polish_law_toolkit import act_type
+from polish_law_toolkit import act_type, legal_domain
 
 #: The forms an act's documents come in: key, name, short name.  This module's is the
 #: tekst ujednolicony; the others come from the modules that add a kind of document
@@ -91,6 +91,8 @@ class ActFilters:
 
     q: str = ""
     rodzaj: str = ""
+    #: Fields of law (`legal_domain`); an act passes when it belongs to any of them.
+    dziedzina: tuple[str, ...] = ()
     ma: tuple[str, ...] = ()
     braki: tuple[str, ...] = ()
     stan: str = ""
@@ -131,6 +133,7 @@ class ActFilters:
         size = one("na_stronie")
         return cls(
             q=one("q"), rodzaj=act_type.clean_kind(one("rodzaj")),
+            dziedzina=legal_domain.clean_fields(params.getlist("dziedzina")),
             ma=_many(params, "ma", _FORM_KEYS), braki=braki, gap_defs=gap_defs,
             stan=one("stan") if one("stan") in _STATE_KEYS else "",
             od=_year(one("od") or one("rok")), do=_year(one("do") or one("rok")),
@@ -153,6 +156,7 @@ class ActFilters:
                             ("od", self.od or ""), ("do", self.do or ""), ("wydawca", self.wydawca)):
             if value != "":
                 pairs.append((name, str(value)))
+        pairs += [("dziedzina", v) for v in self.dziedzina]
         pairs += [("ma", v) for v in self.ma] + [("braki", v) for v in self.braki]
         pairs += [("zrodlo", v) for v in self.zrodlo]
         if self.ulubione:
@@ -202,6 +206,8 @@ class ActFilters:
             chips.append((f"„{self.q}”", self.url(q="")))
         if self.rodzaj:
             chips.append((dict(act_type.KINDS)[self.rodzaj], self.url(rodzaj="")))
+        fields = dict(legal_domain.FIELDS)
+        chips += [(fields[v], self.toggled("dziedzina", v)) for v in self.dziedzina]
         chips += [(f"ma: {names.get(v, v)}", self.toggled("ma", v)) for v in self.ma]
         gap_names = {g.key: g.label for g in self.gap_defs}
         chips += [(gap_names.get(v, v), self.toggled("braki", v)) for v in self.braki]
@@ -227,6 +233,9 @@ class ActFilters:
         """Whether one row passes every filter but the one named in `skip` (for the sidebar's counts)."""
         now = now or datetime.now(timezone.utc)
         if skip != "rodzaj" and self.rodzaj and act_type.kind_of_title(row["title"]) != self.rodzaj:
+            return False
+        if skip != "dziedzina" and self.dziedzina and not set(self.dziedzina) & set(
+                legal_domain.fields_of_row(row)):
             return False
         if skip != "ma" and any(not _count(row, f) for f in self.ma):
             return False
@@ -272,12 +281,14 @@ class ActFilters:
     def counts(self, rows: list) -> dict[str, dict[str, int]]:
         """How many rows each choice of the sidebar would leave, the other filters kept."""
         now = datetime.now(timezone.utc)
-        out: dict[str, dict[str, int]] = {"rodzaj": {}, "ma": {}, "braki": {}, "stan": {},
+        out: dict[str, dict[str, int]] = {"rodzaj": {}, "dziedzina": {}, "ma": {}, "braki": {}, "stan": {},
                                           "wydawca": {}, "zrodlo": {}}
         for name in out:
             pool = [r for r in rows if self.matches(r, now, skip=name)]
             if name == "rodzaj":
                 out[name] = act_type.kind_counts(r["title"] for r in pool)
+            elif name == "dziedzina":
+                out[name] = legal_domain.field_counts(pool)
             elif name == "ma":
                 out[name] = {k: sum(1 for r in pool if _count(r, k)) for k in _FORM_KEYS}
             elif name == "braki":

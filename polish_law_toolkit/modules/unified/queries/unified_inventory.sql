@@ -29,6 +29,10 @@ WITH unified AS (
 )
 SELECT a.id AS act_id, a.eli, a.publisher, a.year, a.position,
        a.display_address, a.title, a.change_date,
+       -- The source's subject keywords, which the filter by field of law reads.
+       a.keywords_json,
+       -- What a person chose for the act's fields of law; NULL leaves it to the guess.
+       (SELECT af.fields FROM unified_act_fields af WHERE af.eli = a.eli) AS fields_override,
 
        EXISTS (SELECT 1 FROM unified_favorites f WHERE f.eli = a.eli) AS favorite,
 

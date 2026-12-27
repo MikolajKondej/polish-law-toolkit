@@ -43,4 +43,7 @@ _use_system_trust_store()
 #: read by an older parser can be told apart from one read by this one; see
 #: `polish_law_toolkit reparse` and the `line_order`/`line_accounting` checks, which
 #: point there when this has moved on since a text was last imported.
-PARSER_VERSION = "2.21.0"
+#:
+#: 2.37.0: a line set deeper than a tiret's dash after an unfinished sentence stays with the tiret,
+#: not the part wspólna of the letter above.
+PARSER_VERSION = "2.37.0"

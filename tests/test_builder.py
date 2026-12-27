@@ -7,6 +7,8 @@ instead.  Getting those columns right is what the tests are about.
 
 from types import SimpleNamespace
 
+import pytest
+
 from conftest import LADDER, build, find, line
 
 from polish_law_toolkit.parsing.builder import TreeBuilder
@@ -1320,3 +1322,75 @@ def test_the_note_of_a_wholly_repealed_heading_is_its_title_wherever_it_is_set()
     ]
     assert find(root, "art. 479²⁸") is not None
     assert all(u.text is None for u in root.walk() if u.unit_type in ("division", "chapter"))
+
+
+@pytest.mark.parametrize("cites_nothing, numbers", [(False, ["1"]), (True, ["1", "2"])])
+def test_an_unclosed_quote_does_not_hide_the_next_article_of_a_document_that_quotes_no_act(cites_nothing, numbers):
+    """Sri Lanka 1980: the scan lost a closing quote, and articles 4 and 5 became words of article 3."""
+    builder = TreeBuilder(LADDER)
+    builder.cites_nothing = cites_nothing
+    for ln in (line(97, "Art. 1. Określenie „osoba"), line(71, "oznacza osobę fizyczną."), line(97, "Art. 2. Zakład")):
+        builder.feed(ln)
+    root = builder.finish()
+    assert [u.number for u in root.children] == numbers
+    assert not cites_nothing or "\n" not in root.children[0].text
+
+
+def test_a_wording_set_in_bold_under_the_number_of_the_one_in_force_is_a_second_wording_of_it():
+    """Ordynacja art. 153 § 1 in the text of 2021-07-21 prints no brackets: the
+    wording in force in plain type, then the one to come in bold under the same
+    number.  The second "§ 1." was refused as a number going backwards and its
+    words ran on inside the first, so one provision held both wordings."""
+    builder = TreeBuilder(LADDER)
+    old = line(71, "Art. 153. § 1. Stare brzmienie przepisu.")
+    new = line(71, "§ 1. Nowe brzmienie przepisu.")
+    new.bold = True
+    tail = line(71, "§ 2. Dalszy przepis.")
+    for index, ln in enumerate((old, new, tail)):
+        builder.feed(ln, index)
+    root = builder.finish()
+    for i, child in enumerate(root.children, start=1):
+        child.ordinal = i
+        child.finalise()
+    both = [u for u in root.walk() if u.unit_type == "paragraph" and u.number == "1"]
+    assert [u.bracket for u in both] == ["traci_moc", "wejdzie_w_zycie"]
+    assert "Nowe" not in both[0].text and both[1].text.startswith("Nowe")
+
+
+def test_a_bold_marker_with_a_new_number_is_not_taken_for_a_second_wording():
+    builder = TreeBuilder(LADDER)
+    first = line(71, "Art. 7. § 1. Pierwszy.")
+    second = line(71, "§ 2. Drugi.")
+    second.bold = True
+    for index, ln in enumerate((first, second)):
+        builder.feed(ln, index)
+    root = builder.finish()
+    assert [u.bracket for u in root.walk() if u.unit_type == "paragraph"] == ["", ""]
+
+
+def test_a_letter_l_the_text_layer_gives_as_one_after_3k_is_ust_3l_and_does_not_swallow_the_rest():
+    """CIT art. 12 in the text of 2016-10-26 prints `3k.` and then `3l.`, and
+    the PDF's text layer has `31.` for the second.  `31` is a legal successor of
+    `3k` as an integer, so it opened, and every later ustęp (`3m`, `4` ... `12`)
+    numbered below it ran on inside its text: the article lost its ust. 4-12."""
+    root = build([
+        line(97, "Art. 12. 1. Pierwszy."),
+        line(97, "3k. Jeżeli w okresie rozliczeniowym podatnik nie osiągnął przychodów."),
+        line(97, "31. Przepisów ust. 3j i 3k nie stosuje się."),
+        line(97, "3m. Jeżeli korekta następuje po zmianie formy opodatkowania."),
+        line(97, "4. Do przychodów nie zalicza się:"),
+        line(71, "1) pobranych wpłat;"),
+        line(97, "5. Wartość otrzymanych rzeczy."),
+    ])
+    art = find(root, "art. 12")
+    assert [c.number for c in art.children] == ["1", "3k", "3l", "3m", "4", "5"]
+    assert find(root, "art. 12 ust. 4").children, "ust. 4 keeps its own points"
+
+
+def test_a_number_ending_in_one_that_does_not_follow_a_letter_k_is_left_alone():
+    root = build([
+        line(97, "Art. 12. 1. Pierwszy."),
+        line(97, "3. Trzeci."),
+        line(97, "31. Trzydziesty pierwszy."),
+    ])
+    assert [c.number for c in find(root, "art. 12").children] == ["1", "3", "31"]

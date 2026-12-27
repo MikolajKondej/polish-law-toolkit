@@ -14,7 +14,7 @@ from typing import Sequence
 from .. import PARSER_VERSION
 from ..parsing.model import Unit
 from ..rows import now as _now
-from ..kinds import UNIFIED_ARCHIVE_KIND, UNIFIED_TEXT_TYPE
+from ..kinds import UNIFIED_ARCHIVE_KIND, UNIFIED_TEXT_TYPE, UNREADABLE_SCAN_PREFIX
 
 
 class ActQueries:
@@ -209,6 +209,16 @@ class ActQueries:
                       AND sha256 IS DISTINCT FROM %s""",
                 (UNIFIED_ARCHIVE_KIND, act_id, text_type, file_name, sha256),
             )
+        # A person's judgement that this scan is unreadable (`skan`) is about the
+        # file, so it survives a re-read of the same bytes; a different digest is
+        # a new publication, which may well be legible, and starts unmarked.
+        marked = self.conn.execute(
+            """SELECT incomplete_note FROM act_texts
+                WHERE act_id = %s AND text_type = %s AND file_name = %s
+                  AND kind IS DISTINCT FROM %s AND sha256 = %s
+                  AND incomplete_note LIKE %s LIMIT 1""",
+            (act_id, text_type, file_name, UNIFIED_ARCHIVE_KIND, sha256,
+             UNREADABLE_SCAN_PREFIX + "%")).fetchone()
         # Delete the units explicitly rather than leaning on the cascade, so the
         # full-text triggers definitely run.
         self.conn.execute(
@@ -239,6 +249,10 @@ class ActQueries:
             ),
         )
         text_id = int(cur.fetchone()[0])
+        if marked is not None:
+            self.conn.execute(
+                "UPDATE act_texts SET incomplete = 1, incomplete_note = %s WHERE id = %s",
+                (marked[0], text_id))
         if snapshot is not None:
             # `insert_units` runs next for this text and finishes the entry.
             self.__dict__.setdefault("_journal_pending", {})[text_id] = snapshot

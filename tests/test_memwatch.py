@@ -7,6 +7,7 @@ for a moment, comes back, or does not.
 
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
@@ -78,6 +79,8 @@ def test_the_lowest_reading_is_remembered_for_the_report():
     assert brake.lowest == int(2.5 * GIB)
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="commit charge is read on Windows only; elsewhere read_memory reports plenty")
 def test_the_real_reading_is_a_machine_with_some_commit_in_it():
     memory = read_memory()
     # A fresh container has no commit in use, so free may equal the limit.

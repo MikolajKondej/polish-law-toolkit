@@ -64,3 +64,12 @@ def has_file(text) -> bool:
     them has to know what such a text is.
     """
     return text["source_format"] != "derived"
+
+
+#: What a person writes at the head of `act_texts.incomplete_note` to say a scan's
+#: text layer is too damaged to build versions on (`skan` command).  Lives in the
+#: core because the core is what rewrites the row: `replace_text` deletes and
+#: inserts a text on every re-read, and `place_version` sets the placement
+#: columns, and both used to wipe a mark no program could put back - it records
+#: a person's judgement of a scan, not something a reading derives.
+UNREADABLE_SCAN_PREFIX = "skan nieczytelny"

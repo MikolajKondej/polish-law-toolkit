@@ -15,12 +15,19 @@ from __future__ import annotations
 
 import re
 
+_SETTINGS = "/ustawienia"
+
 CORE = tuple(re.compile(p) for p in (
     r"^/(?:import|przetworz-wszystko|wczytaj-wszystko|zaktualizuj-wszystko)$",
     r"^/act/[^/]+/[^/]+/[^/]+/aktualizuj$",
     r"^/zadania/[^/]+/(?:zatrzymaj|wznow)$",
     r"^/harmonogram(?:/|$)",
     r"^/automaty(?:/|$)",
+    # Settings are the administrator's under login (the gate says so by path), but with
+    # login off on an open network only this list shuts them to a stranger; `haslo` is
+    # a person's own password, which the login gate lets through for any role, and
+    # `dostep` is how a server with no terminal turns login on the first time.
+    rf"^{_SETTINGS}/(?:moduly|kolejka|pliki|paczki|dziennik-zmian|uzytkownicy)(?:/|$)",
 ))
 
 

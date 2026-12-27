@@ -33,7 +33,10 @@ SPEC = ParcelSpec(
     # package finds them by the act they name.  A table with no `id` column is
     # written `ON CONFLICT DO NOTHING`: a favorite the receiver already has stays.
     scoped=(Scoped("unified_favorites",
-                   "eli = (SELECT eli FROM acts WHERE id = %s)"),),
+                   "eli = (SELECT eli FROM acts WHERE id = %s)"),
+            # A person's choice of the act's fields of law travels with the act, like a favorite.
+            Scoped("unified_act_fields",
+                   "eli = (SELECT eli FROM acts WHERE id = %s)")),
     # A saved view of the list is a filter, not a part of any act: a package
     # carries acts, so it neither carries views nor overwrites the receiver's.
     left_out=frozenset({"unified_views"}),
