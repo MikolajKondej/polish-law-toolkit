@@ -1,6 +1,6 @@
 """Import and browse Polish legal acts published through the Sejm ELI API."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 def _use_system_trust_store(platform: str | None = None) -> bool:
